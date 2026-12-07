@@ -1,0 +1,34 @@
+{
+  "id": "./",
+  "name": "台灣清酒協會｜電子會員卡",
+  "short_name": "清酒會員卡",
+  "description": "台灣清酒協會（Taiwan Sake Association）網頁版電子會員卡：支援手機安裝 App、離線秒開出示會員卡與 QR Code、協會最新公告與專屬特約商店查詢。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0e1014",
+  "theme_color": "#14161b",
+  "lang": "zh-Hant",
+  "categories": ["lifestyle", "food", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "updatedAt": "2026/12/07",
+  "announcements": [
+    {
+      "id": "news-1",
+      "date": "2026/11/13–11/16",
+      "title": "台北國際酒展",
+      "category": "展覽活動",
+      "content": "免費入場券限量領取（至 11/12 截止）👉 https://reurl.cc/aED9V9",
+      "url": "https://reurl.cc/aED9V9",
+      "linkLabel": "領取入場券"
+    },
+    {
+      "id": "news-2",
+      "date": "2026/11/13–11/16",
+      "title": "會員福利活動",
+      "category": "會員禮遇",
+      "content": "好酒葉 × 台灣清酒協會｜會員限定禮遇，展覽期間憑電子會員證，即可至好酒葉攤位 免費體驗試飲高端葡萄酒！",
+      "url": "",
+      "linkLabel": ""
+    },
+    {
+      "id": "news-3",
+      "date": "2026/09/13",
+      "title": "餐酒會",
+      "category": "協會活動",
+      "content": "抓住夏天的尾巴，費用：會員 2000/位，非會員 2500/位，純用餐 2000/位，報名網址：https://forms.gle/QKX4Lr7x6CwpFMhE",
+      "url": "https://forms.gle/QKX4Lr7x6CwpFMhE",
+      "linkLabel": "前往報名表單"
+    },
+    {
+      "id": "news-4",
+      "date": "2026/06/01",
+      "title": "官方臉書",
+      "category": "官方管道",
+      "content": "歡迎追蹤台灣清酒協會官方臉書粉絲專頁，掌握最新清酒品飲會、酒展與特約合作資訊：https://www.facebook.com/TaiwanSakeAssociation.TSA",
+      "url": "https://www.facebook.com/TaiwanSakeAssociation.TSA",
+      "linkLabel": "前往官方臉書"
+    },
+    {
+      "id": "news-5",
+      "date": "2026/06/01",
+      "title": "入會資訊",
+      "category": "入會申請",
+      "content": "您好，本會的入會資格為年滿 20 歲，對於日本酒有興趣的人均可入會，請協助填寫個人入會申請書：https://bit.ly/sakeapply",
+      "url": "https://bit.ly/sakeapply",
+      "linkLabel": "填寫入會申請書"
+    }
+  ],
+  "shops": [
+    {
+      "id": "shop-1",
+      "name": "光‧咖啡10號店",
+      "zone": "高雄市",
+      "benefit": "會員消費滿 500 元以上，可送小點心或甜點。",
+      "phone": "07-2419655",
+      "address": "801高雄市前金區東金里自強一路10號",
+      "mapUrl": "https://www.google.com/maps/search/?api=1&query=801%E9%AB%98%E9%9B%84%E5%B8%82%E5%89%8D%E9%87%91%E5%8D%80%E6%9D%B1%E9%87%91%E9%87%8C%E8%87%AA%E5%BC%B7%E4%B8%80%E8%B7%AF10%E8%99%9F"
+    },
+    {
+      "id": "shop-2",
+      "name": "好酒葉國際有限公司 Fine Wine Yeh International & Co.",
+      "zone": "高雄市",
+      "benefit": "會員專屬清酒與精選酒款禮遇（出示電子會員卡享協會特約服務）。",
+      "phone": "07-2515585",
+      "address": "801高雄市前金區東金里自強一路10號2樓",
+      "mapUrl": "https://www.google.com/maps/search/?api=1&query=801%E9%AB%98%E9%9B%84%E5%B8%82%E5%89%8D%E9%87%91%E5%8D%80%E6%9D%B1%E9%87%91%E9%87%8C%E8%87%AA%E5%BC%B7%E4%B8%80%E8%B7%AF10%E8%99%9F2%E6%A8%93"
+    }
+  ],
+  "demoMembers": [
+    {
+      "name": "蘇富聖",
+      "phoneTail": "2171",
+      "level": "一般會員",
+      "memberNo": "SK0000026",
+      "expiry": "2027/12/31",
+      "qrUrl": "https://docs.google.com/forms/d/e/1FAIpQLSdHoGU6FoujNDonQ4_nOBZlY8DRsyCZm8pAkA_MzZnGzHS9fg/viewform"
+    }
+  ]
+}
