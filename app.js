@@ -3,15 +3,14 @@
 
   const CFG = window.SAKE_CONFIG || {};
   const DEFAULT_COVER_SRC = "./assets/card-bg.webp";
+  const DEFAULT_REC_IMG = "./assets/sake-sample.svg";
 
   const STORAGE_KEYS = {
     MEMBER: "saketainan_member_v1",
-    CACHE_PUBLIC: "saketainan_public_cache_v2",
-    FAV_SHOPS: "saketainan_fav_shops_v1",
-    FAV_NEWS: "saketainan_fav_news_v1",
+    CACHE_PUBLIC: "saketainan_public_cache_v3",
     NICKNAME: "saketainan_nickname_v1",
     CUSTOM_COVER: "saketainan_custom_cover_v1",
-    LOCAL_OVERRIDES: "saketainan_admin_overrides_v1",
+    LOCAL_OVERRIDES: "saketainan_admin_overrides_v2",
     ADMIN_SESSION: "saketainan_admin_session_v1",
   };
 
@@ -25,32 +24,24 @@
   // App State
   const state = {
     activeTab: "card",
-    dataMode: "fallback", // "live_gas" | "cached" | "fallback"
-    updatedAt: "",
     member: null,
     cardCoverSrc: DEFAULT_COVER_SRC,
     pendingCoverPreview: null,
+    pendingRecImage: null,
+    recommendations: [],
     announcements: [],
     shops: [],
     demoMembers: [],
     openNewsIds: new Set(),
-    newsFilter: "all",
     selectedZone: "ALL",
-    globalQuery: "",
-    favShops: new Set(),
-    favNews: new Set(),
     selectedFeedbackType: "推薦特約商店",
     deferredInstallPrompt: null,
-    isRefreshing: false,
-    adminAuth: null, // { username, password }
+    adminAuth: null,
     activeAdminTab: "cover",
   };
 
-  // DOM Helpers
   const $ = (id) => document.getElementById(id);
-
   let toastTimer = null;
-  let searchTimer = null;
 
   function escapeHtml(str) {
     return String(str ?? "")
@@ -85,7 +76,7 @@
       try {
         navigator.vibrate(pattern);
       } catch {
-        // Ignore on unsupported devices
+        // Ignore
       }
     }
   }
@@ -139,62 +130,6 @@
     }
   }
 
-  // --- Favorites Persistence ---
-  function loadFavorites() {
-    try {
-      const s = JSON.parse(localStorage.getItem(STORAGE_KEYS.FAV_SHOPS) || "[]");
-      const n = JSON.parse(localStorage.getItem(STORAGE_KEYS.FAV_NEWS) || "[]");
-      state.favShops = new Set(Array.isArray(s) ? s : []);
-      state.favNews = new Set(Array.isArray(n) ? n : []);
-    } catch {
-      state.favShops = new Set();
-      state.favNews = new Set();
-    }
-    updateFavBadge();
-  }
-
-  function saveFavorites() {
-    try {
-      localStorage.setItem(STORAGE_KEYS.FAV_SHOPS, JSON.stringify([...state.favShops]));
-      localStorage.setItem(STORAGE_KEYS.FAV_NEWS, JSON.stringify([...state.favNews]));
-    } catch {
-      // Ignore
-    }
-    updateFavBadge();
-  }
-
-  function updateFavBadge() {
-    const total = state.favShops.size + state.favNews.size;
-    const badge = $("favTotalBadge");
-    if (badge) badge.textContent = String(total);
-  }
-
-  function toggleFavShop(shopId) {
-    if (state.favShops.has(shopId)) {
-      state.favShops.delete(shopId);
-      showToast("已從收藏移除此特約商店", null, 1800);
-    } else {
-      state.favShops.add(shopId);
-      vibrate(12);
-      showToast("★ 已加入我的收藏", null, 1800);
-    }
-    saveFavorites();
-    renderAllViews();
-  }
-
-  function toggleFavNews(newsId) {
-    if (state.favNews.has(newsId)) {
-      state.favNews.delete(newsId);
-      showToast("已從收藏移除此公告", null, 1800);
-    } else {
-      state.favNews.add(newsId);
-      vibrate(12);
-      showToast("★ 已收藏此公告", null, 1800);
-    }
-    saveFavorites();
-    renderAllViews();
-  }
-
   // --- QR Code Rendering (100% Offline via bundled qrcode.min.js) ---
   function renderQrInto(container, text, size) {
     if (!container) return;
@@ -235,12 +170,21 @@
     }
   }
 
-  // --- Data Layer (GAS JSON API + Local Overrides + Fallback JSON) ---
+  // --- Data Layer ---
   function hasLiveGasApi() {
     return Boolean(CFG.GAS_API_URL && CFG.GAS_API_URL.trim().startsWith("https://"));
   }
 
   function normalizePublicPayload(raw) {
+    const recommendations = (raw.recommendations || []).map((item, idx) => ({
+      id: item.id || `rec-${idx + 1}`,
+      rowIndex: item.rowIndex || null,
+      imageUrl: item.imageUrl || DEFAULT_REC_IMG,
+      name: item.name || "精選清酒",
+      flavor: item.flavor || "",
+      recommender: item.recommender || "台灣清酒協會",
+    }));
+
     const announcements = (raw.announcements || []).map((item, idx) => ({
       id: item.id || `news-${idx + 1}`,
       rowIndex: item.rowIndex || null,
@@ -267,8 +211,8 @@
     });
 
     return {
-      updatedAt: raw.updatedAt || new Date().toLocaleDateString("zh-TW"),
       cardCoverUrl: raw.cardCoverUrl || "",
+      recommendations,
       announcements,
       shops,
       demoMembers: raw.demoMembers || [],
@@ -280,6 +224,9 @@
     try {
       const overrides = JSON.parse(localStorage.getItem(STORAGE_KEYS.LOCAL_OVERRIDES) || "null");
       if (overrides) {
+        if (Array.isArray(overrides.recommendations)) {
+          state.recommendations = overrides.recommendations;
+        }
         if (Array.isArray(overrides.announcements)) {
           state.announcements = overrides.announcements;
         }
@@ -298,6 +245,7 @@
       localStorage.setItem(
         STORAGE_KEYS.LOCAL_OVERRIDES,
         JSON.stringify({
+          recommendations: state.recommendations,
           announcements: state.announcements,
           shops: state.shops,
         })
@@ -319,23 +267,21 @@
           const json = await res.json();
           if (json && (Array.isArray(json.announcements) || Array.isArray(json.shops))) {
             const norm = normalizePublicPayload(json);
+            state.recommendations = norm.recommendations;
             state.announcements = norm.announcements;
             state.shops = norm.shops;
-            state.updatedAt = norm.updatedAt;
-            state.dataMode = "live_gas";
             applyCardCover(norm.cardCoverUrl || DEFAULT_COVER_SRC);
             try {
               localStorage.setItem(STORAGE_KEYS.CACHE_PUBLIC, JSON.stringify(norm));
             } catch {
               // Ignore
             }
-            updateStatusBar();
             renderAllViews();
             return true;
           }
         }
       } catch {
-        // Fall through to cache / fallback
+        // Fall through
       }
     }
 
@@ -344,13 +290,11 @@
       try {
         const cached = JSON.parse(localStorage.getItem(STORAGE_KEYS.CACHE_PUBLIC) || "null");
         if (cached && Array.isArray(cached.announcements)) {
+          state.recommendations = cached.recommendations || [];
           state.announcements = cached.announcements;
           state.shops = cached.shops || [];
-          state.updatedAt = cached.updatedAt || "";
-          state.dataMode = "cached";
           applyCardCover(cached.cardCoverUrl || DEFAULT_COVER_SRC);
           applyLocalAdminOverridesIfNoGas();
-          updateStatusBar();
           renderAllViews();
           return true;
         }
@@ -363,11 +307,10 @@
     const res = await fetch("./data/fallback.json", { cache: "no-cache" });
     const raw = await res.json();
     const norm = normalizePublicPayload(raw);
+    state.recommendations = norm.recommendations;
     state.announcements = norm.announcements;
     state.shops = norm.shops;
     state.demoMembers = norm.demoMembers;
-    state.updatedAt = norm.updatedAt;
-    state.dataMode = hasLiveGasApi() ? "cached" : "fallback";
 
     applyLocalAdminOverridesIfNoGas();
 
@@ -376,7 +319,6 @@
       demoHint.classList.toggle("hidden", hasLiveGasApi());
     }
 
-    updateStatusBar();
     renderAllViews();
     return true;
   }
@@ -409,12 +351,11 @@
       };
     }
 
-    // Built-in preview demo verification
     const match = state.demoMembers.find(
       (m) => m.name === cleanName && String(m.phoneTail) === cleanTail
     );
     if (!match) {
-      throw new Error("查無此會員資料（預覽模式請輸入：蘇富聖 / 2171，或於 config.js 串接試算表 API）");
+      throw new Error("查無此會員資料，請確認姓名與電話末四碼");
     }
     return {
       ...match,
@@ -422,16 +363,14 @@
     };
   }
 
-  // --- GAS Admin POST Helper ---
   async function postToGas(payload) {
     if (!hasLiveGasApi()) {
       return { synced: false };
     }
     if (!navigator.onLine) {
-      throw new Error("目前為離線狀態，請連上網路後再同步至 Google 試算表");
+      throw new Error("目前為離線狀態，請連上網路後再試");
     }
 
-    // Try CORS JSON first; fallback to no-cors text/plain if Apps Script blocks CORS on POST
     try {
       const res = await fetch(CFG.GAS_API_URL, {
         method: "POST",
@@ -442,18 +381,18 @@
         try {
           const json = await res.json();
           if (json && json.success === false) {
-            throw new Error(json.message || "後端試算表寫入失敗");
+            throw new Error(json.message || "儲存失敗");
           }
           return { synced: true, data: json };
         } catch (parseErr) {
-          if (parseErr && parseErr.message && parseErr.message.includes("寫入失敗")) {
+          if (parseErr && parseErr.message && parseErr.message.includes("失敗")) {
             throw parseErr;
           }
           return { synced: true };
         }
       }
     } catch (err) {
-      if (err && err.message && err.message.includes("寫入失敗")) {
+      if (err && err.message && err.message.includes("失敗")) {
         throw err;
       }
       await fetch(CFG.GAS_API_URL, {
@@ -467,7 +406,7 @@
     return { synced: true };
   }
 
-  // --- Member Session Persistence ---
+  // --- Member Session ---
   function loadSavedMember() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.MEMBER) || "null");
@@ -500,7 +439,7 @@
       // Ignore
     }
     renderMemberCard();
-    showToast("已登出目前會員卡，可重新輸入身分驗證");
+    showToast("已登出目前會員卡");
   }
 
   // --- Admin Session & Auth ---
@@ -533,8 +472,8 @@
     return username.trim() === def.username && password.trim() === String(def.password);
   }
 
-  // --- Image Resize & Optimize for Cover Upload ---
-  function optimizeCoverFile(file) {
+  // --- Image Optimization via Canvas ---
+  function optimizeImageFile(file, targetW, targetH) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error("讀取圖片失敗"));
@@ -542,14 +481,11 @@
         const img = new Image();
         img.onerror = () => reject(new Error("無法解析此圖片格式"));
         img.onload = () => {
-          const targetW = 652;
-          const targetH = 1184;
           const canvas = document.createElement("canvas");
           canvas.width = targetW;
           canvas.height = targetH;
           const ctx = canvas.getContext("2d");
 
-          // Cover-fit crop so any aspect ratio fills 326x592 cleanly
           const srcRatio = img.width / img.height;
           const dstRatio = targetW / targetH;
           let sx = 0, sy = 0, sw = img.width, sh = img.height;
@@ -562,7 +498,6 @@
           }
           ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
 
-          // Try WebP first for compact size, fallback to JPEG
           let dataUrl = canvas.toDataURL("image/webp", 0.82);
           if (!dataUrl.startsWith("data:image/webp")) {
             dataUrl = canvas.toDataURL("image/jpeg", 0.82);
@@ -576,67 +511,24 @@
   }
 
   // --- Rendering ---
-  function updateStatusBar() {
-    const dot = $("statusPulseDot");
-    const txt = $("statusText");
-    const footerMeta = $("footerMeta");
-    const adminSyncText = $("adminSyncText");
-
-    const online = navigator.onLine;
-    if (dot) dot.classList.toggle("offline", !online);
-
-    if (!online) {
-      if (txt) txt.textContent = "離線模式・已載入本機快取";
-    } else if (state.dataMode === "live_gas") {
-      if (txt) txt.textContent = "已連線協會試算表・離線可用";
-    } else if (state.dataMode === "cached") {
-      if (txt) txt.textContent = "本機快取模式・離線可用";
-    } else {
-      if (txt) txt.textContent = "網頁版 PWA・離線可用";
-    }
-
-    if (adminSyncText) {
-      adminSyncText.textContent = hasLiveGasApi()
-        ? "✅ 已連線協會 Google 試算表：以下變更將自動同步更新至雲端試算表與所有會員端。"
-        : "ℹ️ 目前為本機預覽模式：以下變更會即時套用在本機瀏覽器；於 config.js 填入 GAS 網址即可同步寫入協會 Google 試算表。";
-    }
-
-    if (footerMeta) {
-      const sourceLabel =
-        state.dataMode === "live_gas"
-          ? "Google 試算表即時同步"
-          : "內建協會資料（可隨時於 config.js 串接試算表）";
-      footerMeta.textContent = `最新公告 ${state.announcements.length} 則 ・ 特約商戶 ${state.shops.length} 間 ・ ${sourceLabel}${
-        state.updatedAt ? ` ・ 更新日期 ${state.updatedAt}` : ""
-      }`;
-    }
+  function updateTabCounts() {
+    $("recTabCount").textContent = String(state.recommendations.length);
+    $("newsTabCount").textContent = String(state.announcements.length);
+    $("shopsTabCount").textContent = String(state.shops.length);
   }
 
   function renderMemberCard() {
     const loginBox = $("loginCardBox");
     const cardStage = $("memberCardStage");
     const btnSwitch = $("btnSwitchMember");
-    const switchLabel = $("switchMemberLabel");
-
-    const summaryHeading = $("summaryHeading");
-    const summaryDesc = $("summaryDesc");
-    const summaryBadge = $("summaryStatusBadge");
-    const summaryMetrics = $("summaryMetrics");
-
     const cardBg = $("cardBgImg");
+
     if (cardBg) cardBg.src = state.cardCoverSrc || DEFAULT_COVER_SRC;
 
     if (!state.member) {
       loginBox.classList.remove("hidden");
       cardStage.classList.add("hidden");
       btnSwitch.classList.add("hidden");
-
-      summaryHeading.textContent = "歡迎使用網頁版電子會員卡";
-      summaryDesc.textContent =
-        "輸入「會員姓名」與「電話末四碼」即可領取專屬電子會員證。支援加到手機主畫面，展場或地下室無網路也能秒開出示。";
-      summaryBadge.textContent = "尚未驗證";
-      summaryBadge.classList.remove("verified");
-      summaryMetrics.classList.add("hidden");
       return;
     }
 
@@ -644,7 +536,6 @@
     loginBox.classList.add("hidden");
     cardStage.classList.remove("hidden");
     btnSwitch.classList.remove("hidden");
-    if (switchLabel) switchLabel.textContent = `${m.name}・登出`;
 
     $("cardMemberLevel").textContent = m.level || "一般會員";
     $("cardMemberName").textContent = m.name;
@@ -652,78 +543,46 @@
     $("cardMemberExpiry").textContent = m.expiry || "—";
 
     renderQrInto($("cardQrMount"), m.qrUrl, 220);
-
-    summaryHeading.textContent = `${m.name}，歡迎回來`;
-    summaryDesc.textContent =
-      "你的電子會員卡已準備就緒！出示左側卡面或點選「放大 QR Code」即可快速完成展場報到與特約商店核銷。";
-    summaryBadge.textContent = "有效會員";
-    summaryBadge.classList.add("verified");
-    summaryMetrics.classList.remove("hidden");
-    $("metricLevel").textContent = m.level || "一般會員";
-    $("metricNo").textContent = `NO.${m.memberNo}`;
-    $("metricExpiry").textContent = m.expiry || "—";
   }
 
-  function renderHubPreviews() {
-    $("newsTabCount").textContent = String(state.announcements.length);
-    $("shopsTabCount").textContent = String(state.shops.length);
-    $("hubNewsCount").textContent = String(state.announcements.length);
-    $("hubShopsCount").textContent = String(state.shops.length);
+  function renderRecommendationsFull() {
+    const grid = $("recGridFull");
+    if (!grid) return;
 
-    const newsBox = $("hubNewsPreview");
-    if (newsBox) {
-      const topNews = state.announcements.slice(0, 3);
-      if (!topNews.length) {
-        newsBox.innerHTML = '<div class="empty-state">目前尚無公告</div>';
-      } else {
-        newsBox.innerHTML = topNews
-          .map(
-            (n) => `
-            <div class="compact-row" data-open-news="${escapeHtml(n.id)}">
-              <div class="compact-row-main">
-                <div class="compact-meta">
-                  <span class="date-tag">📅 ${escapeHtml(n.date)}</span>
-                  <span class="cat-tag">${escapeHtml(n.category || "協會公告")}</span>
-                </div>
-                <div class="compact-title">${escapeHtml(n.title)}</div>
-                <div class="compact-sub">${escapeHtml(n.content)}</div>
-              </div>
-              <span style="color:var(--accent);font-weight:700;">→</span>
-            </div>`
-          )
-          .join("");
-      }
+    if (!state.recommendations.length) {
+      grid.innerHTML =
+        '<div class="empty-state">本月推薦酒款籌備中，敬請期待！</div>';
+      return;
     }
 
-    const shopsBox = $("hubShopsPreview");
-    if (shopsBox) {
-      const topShops = state.shops.slice(0, 3);
-      if (!topShops.length) {
-        shopsBox.innerHTML = '<div class="empty-state">目前尚無特約商戶</div>';
-      } else {
-        shopsBox.innerHTML = topShops
-          .map(
-            (s) => `
-            <div class="compact-row" data-jump-shop="${escapeHtml(s.id)}">
-              <div class="compact-row-main">
-                <div class="compact-meta">
-                  <span class="cat-tag">${escapeHtml(s.zone)}</span>
-                  ${s.phone ? `<span>📞 ${escapeHtml(s.phone)}</span>` : ""}
-                </div>
-                <div class="compact-title">${escapeHtml(s.name)}</div>
-                <div class="compact-sub">🎁 ${escapeHtml(s.benefit || "出示電子會員卡享協會專屬禮遇")}</div>
-              </div>
-              <span style="color:var(--accent);font-weight:700;">→</span>
-            </div>`
-          )
-          .join("");
-      }
-    }
+    grid.innerHTML = state.recommendations
+      .map(
+        (rec) => `
+        <article class="rec-card" data-rec-id="${escapeHtml(rec.id)}">
+          <div class="rec-media">
+            <img src="${escapeHtml(rec.imageUrl || DEFAULT_REC_IMG)}" alt="${escapeHtml(rec.name)}" loading="lazy" />
+          </div>
+          <div class="rec-body">
+            <div class="rec-field">
+              <span class="rec-field-label">酒款名稱</span>
+              <h3 class="rec-name">${escapeHtml(rec.name)}</h3>
+            </div>
+            <div class="rec-field">
+              <span class="rec-field-label">風味描述</span>
+              <p class="rec-flavor">${escapeHtml(rec.flavor || "—")}</p>
+            </div>
+            <div class="rec-recommender-bar">
+              <span>推薦人</span>
+              <span class="rec-recommender-val">${escapeHtml(rec.recommender || "台灣清酒協會")}</span>
+            </div>
+          </div>
+        </article>`
+      )
+      .join("");
   }
 
   function buildNewsCardHtml(item) {
     const isOpen = state.openNewsIds.has(item.id);
-    const isFav = state.favNews.has(item.id);
     const url = item.url || extractFirstUrl(item.content);
     return `
       <article class="news-card ${isOpen ? "open" : ""}" data-news-id="${escapeHtml(item.id)}">
@@ -735,18 +594,7 @@
             </div>
             <h3 class="news-title">${escapeHtml(item.title)}</h3>
           </div>
-          <div class="news-head-actions">
-            <button
-              class="fav-star-btn ${isFav ? "active" : ""}"
-              type="button"
-              data-fav-news="${escapeHtml(item.id)}"
-              title="${isFav ? "取消收藏" : "加入收藏"}"
-              aria-label="${isFav ? "取消收藏" : "加入收藏"}"
-            >
-              <svg viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
-            </button>
-            <svg class="news-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-          </div>
+          <svg class="news-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
         <div class="news-card-body">
           <p class="news-content-text">${linkifyText(item.content)}</p>
@@ -772,25 +620,15 @@
     const container = $("newsListFull");
     if (!container) return;
 
-    let list = state.announcements;
-    if (state.newsFilter === "favorites") {
-      list = list.filter((n) => state.favNews.has(n.id));
-    }
-
-    if (!list.length) {
-      container.innerHTML = `<div class="empty-state">${
-        state.newsFilter === "favorites"
-          ? "尚未收藏任何公告，點選公告右上角的 ★ 即可收藏"
-          : "目前尚無協會公告"
-      }</div>`;
+    if (!state.announcements.length) {
+      container.innerHTML = '<div class="empty-state">目前尚無協會公告</div>';
       return;
     }
 
-    container.innerHTML = list.map(buildNewsCardHtml).join("");
+    container.innerHTML = state.announcements.map(buildNewsCardHtml).join("");
   }
 
   function buildShopCardHtml(shop) {
-    const isFav = state.favShops.has(shop.id);
     const benefitText =
       shop.benefit && shop.benefit.trim()
         ? shop.benefit.trim()
@@ -799,20 +637,9 @@
 
     return `
       <article class="shop-card" data-shop-id="${escapeHtml(shop.id)}">
-        <div class="shop-card-top">
-          <div>
-            <span class="shop-zone-badge">📍 ${escapeHtml(shop.zone)}</span>
-            <h3 class="shop-name">${escapeHtml(shop.name)}</h3>
-          </div>
-          <button
-            class="fav-star-btn ${isFav ? "active" : ""}"
-            type="button"
-            data-fav-shop="${escapeHtml(shop.id)}"
-            title="${isFav ? "取消收藏" : "收藏此特約商店"}"
-            aria-label="${isFav ? "取消收藏" : "收藏此特約商店"}"
-          >
-            <svg viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
-          </button>
+        <div>
+          <span class="shop-zone-badge">📍 ${escapeHtml(shop.zone)}</span>
+          <h3 class="shop-name">${escapeHtml(shop.name)}</h3>
         </div>
 
         <div class="shop-benefit-box">
@@ -928,10 +755,34 @@
 
     if (!isLoggedIn) return;
 
-    // Cover preview
     const previewImg = $("adminCoverPreviewImg");
     if (previewImg) {
       previewImg.src = state.pendingCoverPreview || state.cardCoverSrc || DEFAULT_COVER_SRC;
+    }
+
+    // Admin Recommendations list
+    const adminRecsList = $("adminRecsList");
+    if (adminRecsList) {
+      if (!state.recommendations.length) {
+        adminRecsList.innerHTML = '<div class="empty-state">目前尚無本月推薦酒款</div>';
+      } else {
+        adminRecsList.innerHTML = state.recommendations
+          .map(
+            (r) => `
+            <div class="admin-item-row">
+              <img class="admin-item-thumb" src="${escapeHtml(r.imageUrl || DEFAULT_REC_IMG)}" alt="" />
+              <div class="admin-item-info">
+                <div class="admin-item-title">${escapeHtml(r.name)}</div>
+                <div class="admin-item-sub">推薦人：${escapeHtml(r.recommender || "—")} ｜ ${escapeHtml(r.flavor || "")}</div>
+              </div>
+              <div class="admin-item-actions">
+                <button class="btn btn-ghost btn-sm" type="button" data-admin-edit-rec="${escapeHtml(r.id)}">編輯</button>
+                <button class="btn btn-danger btn-sm" type="button" data-admin-del-rec="${escapeHtml(r.id)}">移除</button>
+              </div>
+            </div>`
+          )
+          .join("");
+      }
     }
 
     // Admin Shops list
@@ -999,6 +850,20 @@
     });
   }
 
+  function resetAdminRecForm() {
+    $("adminRecEditId").value = "";
+    $("adminRecName").value = "";
+    $("adminRecRecommender").value = "";
+    $("adminRecFlavor").value = "";
+    $("adminRecImageUrl").value = "";
+    $("adminRecFile").value = "";
+    state.pendingRecImage = null;
+    $("adminRecPreviewImg").src = DEFAULT_REC_IMG;
+    $("adminRecFormTitle").textContent = "新增本月推薦酒款";
+    $("btnSubmitAdminRec").textContent = "＋ 新增本月推薦";
+    $("btnCancelRecEdit").classList.add("hidden");
+  }
+
   function resetAdminShopForm() {
     $("adminShopEditId").value = "";
     $("adminShopName").value = "";
@@ -1021,99 +886,18 @@
     $("btnCancelNewsEdit").classList.add("hidden");
   }
 
-  function renderFavoritesModalBody() {
-    const body = $("favoritesListBody");
-    if (!body) return;
-
-    const favShops = state.shops.filter((s) => state.favShops.has(s.id));
-    const favNews = state.announcements.filter((n) => state.favNews.has(n.id));
-
-    if (!favShops.length && !favNews.length) {
-      body.innerHTML =
-        '<div class="empty-state">尚未收藏任何特約商店或公告。<br/>點選項目右上角的 ★ 即可收藏，離線也能快速查閱！</div>';
-      return;
-    }
-
-    let html = "";
-    if (favShops.length) {
-      html += `<span class="eyebrow">收藏的特約商店 (${favShops.length})</span>`;
-      html += `<div class="shops-grid">${favShops.map(buildShopCardHtml).join("")}</div>`;
-    }
-    if (favNews.length) {
-      html += `<span class="eyebrow" style="margin-top:8px;">收藏的協會公告 (${favNews.length})</span>`;
-      html += `<div class="cards-stack">${favNews.map(buildNewsCardHtml).join("")}</div>`;
-    }
-    body.innerHTML = html;
-  }
-
-  function runGlobalSearch(rawQuery) {
-    const q = rawQuery.trim().toLowerCase();
-    state.globalQuery = q;
-
-    const resultsSec = $("globalResultsSection");
-    const resultsList = $("globalResultsList");
-    const resultsTitle = $("globalResultsTitle");
-
-    if (!q) {
-      resultsSec.classList.add("hidden");
-      switchTab(state.activeTab, false);
-      return;
-    }
-
-    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
-    resultsSec.classList.remove("hidden");
-
-    const matchedShops = state.shops.filter((s) =>
-      `${s.name} ${s.zone} ${s.benefit} ${s.address} ${s.phone}`.toLowerCase().includes(q)
-    );
-    const matchedNews = state.announcements.filter((n) =>
-      `${n.title} ${n.date} ${n.category} ${n.content}`.toLowerCase().includes(q)
-    );
-
-    const total = matchedShops.length + matchedNews.length;
-    resultsTitle.textContent = `搜尋「${rawQuery.trim()}」找到 ${total} 筆結果`;
-
-    if (!total) {
-      resultsList.innerHTML =
-        '<div class="empty-state">找不到符合關鍵字的公告或特約商店，試試其他關鍵字吧！</div>';
-      return;
-    }
-
-    let html = "";
-    if (matchedShops.length) {
-      html += `<span class="eyebrow">特約商店 (${matchedShops.length})</span>`;
-      html += `<div class="shops-grid">${matchedShops.map(buildShopCardHtml).join("")}</div>`;
-    }
-    if (matchedNews.length) {
-      html += `<span class="eyebrow" style="margin-top:10px;">協會公告 (${matchedNews.length})</span>`;
-      html += `<div class="cards-stack">${matchedNews.map(buildNewsCardHtml).join("")}</div>`;
-    }
-    resultsList.innerHTML = html;
-  }
-
   function renderAllViews() {
+    updateTabCounts();
     renderMemberCard();
-    renderHubPreviews();
+    renderRecommendationsFull();
     renderNewsFull();
     renderShopsFull();
     renderAdminPortal();
-    if (!$("favoritesModal").classList.contains("hidden")) {
-      renderFavoritesModalBody();
-    }
-    if (state.globalQuery) {
-      runGlobalSearch($("globalSearchInput").value);
-    }
   }
 
   // --- Tabs ---
-  function switchTab(tabKey, clearSearch = true) {
+  function switchTab(tabKey) {
     state.activeTab = tabKey;
-    if (clearSearch && $("globalSearchInput").value) {
-      $("globalSearchInput").value = "";
-      state.globalQuery = "";
-      $("globalResultsSection").classList.add("hidden");
-    }
-
     document.querySelectorAll("#mainTabs .tab-pill").forEach((btn) => {
       const active = btn.dataset.tab === tabKey;
       btn.classList.toggle("active", active);
@@ -1127,7 +911,7 @@
 
   // --- Modals ---
   function closeAllModals() {
-    ["qrModal", "favoritesModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
+    ["qrModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
       const el = $(id);
       if (el) el.classList.add("hidden");
     });
@@ -1152,11 +936,6 @@
     $("btnOpenQrLink").href = link;
     openModal("qrModal");
     renderQrInto($("modalQrMount"), link, 236);
-  }
-
-  function openFavoritesModal() {
-    renderFavoritesModalBody();
-    openModal("favoritesModal");
   }
 
   function setFeedbackType(type) {
@@ -1271,7 +1050,7 @@
     }
   }
 
-  // --- PWA Installation & Online/Offline Events ---
+  // --- PWA Installation ---
   function initPwaFeatures() {
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -1305,16 +1084,6 @@
       if (btnInstall) btnInstall.classList.add("hidden");
       showToast("已安裝到主畫面！下次可從桌面直接開啟會員卡");
     });
-
-    window.addEventListener("online", () => {
-      updateStatusBar();
-      showToast("已恢復網路連線");
-    });
-
-    window.addEventListener("offline", () => {
-      updateStatusBar();
-      showToast("目前為離線模式，已自動啟用本機快取會員卡");
-    });
   }
 
   // --- Event Binding ---
@@ -1324,17 +1093,6 @@
       const btn = e.target.closest(".tab-pill");
       if (!btn || !btn.dataset.tab) return;
       switchTab(btn.dataset.tab);
-    });
-
-    // Global Search
-    $("globalSearchInput").addEventListener("input", (e) => {
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => runGlobalSearch(e.target.value), 160);
-    });
-
-    $("btnClearGlobalSearch").addEventListener("click", () => {
-      $("globalSearchInput").value = "";
-      runGlobalSearch("");
     });
 
     // Member Login Form
@@ -1361,7 +1119,7 @@
         saveMemberSession(member, remember);
         vibrate([14, 30, 18]);
         renderMemberCard();
-        showToast(`✓ 歡迎回來，${member.name}（NO.${member.memberNo}）`);
+        showToast(`✓ 登入成功（NO.${member.memberNo}）`);
       } catch (err) {
         errBox.textContent = err.message || "登入失敗，請稍後再試";
         errBox.classList.remove("hidden");
@@ -1391,44 +1149,8 @@
       if (!state.member) return;
       copyText(state.member.memberNo, `已複製會員編號：${state.member.memberNo}`);
     });
-    $("metricNoBox").addEventListener("click", () => {
-      if (!state.member) return;
-      copyText(state.member.memberNo, `已複製會員編號：${state.member.memberNo}`);
-    });
     $("btnSaveCardPng").addEventListener("click", saveMembershipCardAsPng);
     $("btnSwitchMember").addEventListener("click", clearMemberSession);
-
-    // Refresh button
-    $("btnRefreshAll").addEventListener("click", async () => {
-      if (state.isRefreshing) return;
-      state.isRefreshing = true;
-      const icon = $("btnRefreshAll").querySelector(".spin-target");
-      const label = $("refreshBtnLabel");
-      if (icon) icon.classList.add("spinning");
-      if (label) label.textContent = "更新中...";
-
-      try {
-        await loadPublicData(true);
-        showToast("✓ 已同步最新公告與特約商店資料！");
-      } catch {
-        showToast("目前無法連網更新，已維持本機快取資料");
-      } finally {
-        state.isRefreshing = false;
-        if (icon) icon.classList.remove("spinning");
-        if (label) label.textContent = "立即更新";
-      }
-    });
-
-    // News filters
-    $("newsFilterChips").addEventListener("click", (e) => {
-      const chip = e.target.closest(".chip");
-      if (!chip || !chip.dataset.newsFilter) return;
-      state.newsFilter = chip.dataset.newsFilter;
-      document.querySelectorAll("#newsFilterChips .chip").forEach((c) => {
-        c.classList.toggle("active", c === chip);
-      });
-      renderNewsFull();
-    });
 
     // Shop zone select & pills
     $("zoneSelect").addEventListener("change", (e) => {
@@ -1492,6 +1214,7 @@
     $("btnAdminLogout").addEventListener("click", () => {
       saveAdminSession(null);
       state.pendingCoverPreview = null;
+      resetAdminRecForm();
       resetAdminShopForm();
       resetAdminNewsForm();
       renderAdminPortal();
@@ -1504,16 +1227,16 @@
       switchAdminSubtab(btn.dataset.adminTab);
     });
 
-    // Admin Cover Upload & URL
+    // Admin Subtab 1: Cover Upload & Save
     $("adminCoverFile").addEventListener("change", async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       try {
-        const dataUrl = await optimizeCoverFile(file);
+        const dataUrl = await optimizeImageFile(file, 652, 1184);
         state.pendingCoverPreview = dataUrl;
         $("adminCoverUrlInput").value = "";
         $("adminCoverPreviewImg").src = dataUrl;
-        showToast("已載入新封面預覽，請點選「儲存並套用新封面」完成更新");
+        showToast("已載入新封面預覽，請點選「儲存並套用新封面」");
       } catch (err) {
         showToast(err.message || "圖片處理失敗");
       }
@@ -1556,13 +1279,7 @@
         state.pendingCoverPreview = null;
         $("adminCoverFile").value = "";
         vibrate([12, 24, 16]);
-        showToast(
-          hasLiveGasApi()
-            ? "✓ 已更新名片封面並同步至協會雲端！"
-            : "✓ 已套用新名片封面！（切回「電子會員卡」分頁即可查看）",
-          null,
-          3600
-        );
+        showToast("✓ 已套用新名片封面！");
       } catch (err) {
         showToast(err.message || "封面儲存失敗");
       } finally {
@@ -1594,7 +1311,99 @@
       }
     });
 
-    // Admin Partner Shop Add / Update
+    // Admin Subtab 2: Monthly Recommendations (本月推薦) CRUD
+    $("adminRecFile").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const dataUrl = await optimizeImageFile(file, 800, 600);
+        state.pendingRecImage = dataUrl;
+        $("adminRecImageUrl").value = "";
+        $("adminRecPreviewImg").src = dataUrl;
+        showToast("已載入酒款圖片預覽");
+      } catch (err) {
+        showToast(err.message || "圖片處理失敗");
+      }
+    });
+
+    $("adminRecImageUrl").addEventListener("input", (e) => {
+      const val = e.target.value.trim();
+      if (val.startsWith("https://") || val.startsWith("http://")) {
+        state.pendingRecImage = val;
+        $("adminRecPreviewImg").src = val;
+      }
+    });
+
+    $("btnCancelRecEdit").addEventListener("click", resetAdminRecForm);
+
+    $("adminRecForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!state.adminAuth) return;
+
+      const editId = $("adminRecEditId").value.trim();
+      const name = $("adminRecName").value.trim();
+      const recommender = $("adminRecRecommender").value.trim();
+      const flavor = $("adminRecFlavor").value.trim();
+      const urlInput = $("adminRecImageUrl").value.trim();
+
+      if (!name || !recommender || !flavor) {
+        showToast("請填寫酒款名稱、風味描述與推薦人");
+        return;
+      }
+
+      const existing = editId ? state.recommendations.find((r) => r.id === editId) : null;
+      const imageUrl =
+        state.pendingRecImage ||
+        urlInput ||
+        (existing && existing.imageUrl) ||
+        DEFAULT_REC_IMG;
+
+      const btn = $("btnSubmitAdminRec");
+      btn.disabled = true;
+      btn.textContent = "儲存中...";
+
+      try {
+        const recObj = {
+          id: editId || `rec-${Date.now()}`,
+          rowIndex: existing ? existing.rowIndex : null,
+          imageUrl,
+          name,
+          flavor,
+          recommender,
+        };
+
+        if (hasLiveGasApi()) {
+          await postToGas({
+            action: existing ? "admin_update_rec" : "admin_add_rec",
+            username: state.adminAuth.username,
+            password: state.adminAuth.password,
+            rec: recObj,
+          });
+          await loadPublicData(true);
+        } else {
+          if (existing) {
+            state.recommendations = state.recommendations.map((r) =>
+              r.id === editId ? recObj : r
+            );
+          } else {
+            state.recommendations = [recObj, ...state.recommendations];
+          }
+          saveLocalAdminOverrides();
+          renderAllViews();
+        }
+
+        resetAdminRecForm();
+        vibrate([12, 24, 15]);
+        showToast(existing ? "✓ 已更新本月推薦資訊！" : "✓ 已新增本月推薦酒款！");
+      } catch (err) {
+        showToast(err.message || "儲存本月推薦失敗");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = $("adminRecEditId").value ? "儲存推薦修改" : "＋ 新增本月推薦";
+      }
+    });
+
+    // Admin Subtab 3: Partner Shops CRUD
     $("btnCancelShopEdit").addEventListener("click", resetAdminShopForm);
 
     $("adminShopForm").addEventListener("submit", async (e) => {
@@ -1645,7 +1454,6 @@
             state.shops = [shopObj, ...state.shops];
           }
           saveLocalAdminOverrides();
-          updateStatusBar();
           renderAllViews();
         }
 
@@ -1660,7 +1468,7 @@
       }
     });
 
-    // Admin Announcement Add / Update
+    // Admin Subtab 4: Announcements CRUD
     $("btnCancelNewsEdit").addEventListener("click", resetAdminNewsForm);
 
     $("adminNewsForm").addEventListener("submit", async (e) => {
@@ -1709,7 +1517,6 @@
             state.announcements = [newsObj, ...state.announcements];
           }
           saveLocalAdminOverrides();
-          updateStatusBar();
           renderAllViews();
         }
 
@@ -1724,8 +1531,56 @@
       }
     });
 
-    // Delegated clicks across stage, admin lists, and favorites modal
+    // Delegated clicks
     document.addEventListener("click", async (e) => {
+      // Admin Edit Rec
+      const editRecBtn = e.target.closest("[data-admin-edit-rec]");
+      if (editRecBtn) {
+        const rec = state.recommendations.find((r) => r.id === editRecBtn.dataset.adminEditRec);
+        if (rec) {
+          $("adminRecEditId").value = rec.id;
+          $("adminRecName").value = rec.name;
+          $("adminRecRecommender").value = rec.recommender || "";
+          $("adminRecFlavor").value = rec.flavor || "";
+          $("adminRecImageUrl").value =
+            rec.imageUrl && rec.imageUrl.startsWith("http") ? rec.imageUrl : "";
+          state.pendingRecImage = rec.imageUrl || DEFAULT_REC_IMG;
+          $("adminRecPreviewImg").src = state.pendingRecImage;
+          $("adminRecFormTitle").textContent = `編輯本月推薦：${rec.name}`;
+          $("btnSubmitAdminRec").textContent = "儲存推薦修改";
+          $("btnCancelRecEdit").classList.remove("hidden");
+          $("adminRecForm").scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        return;
+      }
+
+      // Admin Delete Rec
+      const delRecBtn = e.target.closest("[data-admin-del-rec]");
+      if (delRecBtn && state.adminAuth) {
+        const id = delRecBtn.dataset.adminDelRec;
+        const rec = state.recommendations.find((r) => r.id === id);
+        if (!rec) return;
+        try {
+          if (hasLiveGasApi()) {
+            await postToGas({
+              action: "admin_delete_rec",
+              username: state.adminAuth.username,
+              password: state.adminAuth.password,
+              rec,
+            });
+            await loadPublicData(true);
+          } else {
+            state.recommendations = state.recommendations.filter((r) => r.id !== id);
+            saveLocalAdminOverrides();
+            renderAllViews();
+          }
+          showToast(`已移除「${rec.name}」`);
+        } catch (err) {
+          showToast(err.message || "移除失敗");
+        }
+        return;
+      }
+
       // Admin Edit Shop
       const editShopBtn = e.target.closest("[data-admin-edit-shop]");
       if (editShopBtn) {
@@ -1763,7 +1618,6 @@
           } else {
             state.shops = state.shops.filter((s) => s.id !== id);
             saveLocalAdminOverrides();
-            updateStatusBar();
             renderAllViews();
           }
           showToast(`已刪除特約商店「${shop.name}」`);
@@ -1808,56 +1662,12 @@
           } else {
             state.announcements = state.announcements.filter((n) => n.id !== id);
             saveLocalAdminOverrides();
-            updateStatusBar();
             renderAllViews();
           }
           showToast(`已刪除公告「${item.title}」`);
         } catch (err) {
           showToast(err.message || "刪除失敗");
         }
-        return;
-      }
-
-      // Jump tab buttons
-      const jumpBtn = e.target.closest("[data-jump-tab]");
-      if (jumpBtn) {
-        switchTab(jumpBtn.dataset.jumpTab);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        return;
-      }
-
-      // Preview news click -> jump to news tab & open accordion
-      const previewNews = e.target.closest("[data-open-news]");
-      if (previewNews) {
-        const id = previewNews.dataset.openNews;
-        state.openNewsIds.add(id);
-        switchTab("news");
-        renderNewsFull();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        return;
-      }
-
-      // Preview shop click -> jump to shops tab
-      const previewShop = e.target.closest("[data-jump-shop]");
-      if (previewShop) {
-        switchTab("shops");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        return;
-      }
-
-      // Favorite news star
-      const favNewsBtn = e.target.closest("[data-fav-news]");
-      if (favNewsBtn) {
-        e.stopPropagation();
-        toggleFavNews(favNewsBtn.dataset.favNews);
-        return;
-      }
-
-      // Favorite shop star
-      const favShopBtn = e.target.closest("[data-fav-shop]");
-      if (favShopBtn) {
-        e.stopPropagation();
-        toggleFavShop(favShopBtn.dataset.favShop);
         return;
       }
 
@@ -1917,14 +1727,12 @@
       }
     });
 
-    // Header & Footer Modals
-    $("btnOpenFavorites").addEventListener("click", openFavoritesModal);
+    // Modals
     $("btnOpenSakeTreat").addEventListener("click", () => openModal("sakeTreatModal"));
     $("btnOpenFeedback").addEventListener("click", () => openFeedbackModal("推薦特約商店"));
     $("aboutFeedbackBtn").addEventListener("click", () => openFeedbackModal("推薦特約商店"));
 
     $("closeQrModal").addEventListener("click", closeAllModals);
-    $("closeFavoritesModal").addEventListener("click", closeAllModals);
     $("closeSakeTreatModal").addEventListener("click", closeAllModals);
     $("closeFeedbackModal").addEventListener("click", closeAllModals);
     $("btnCancelFeedback").addEventListener("click", closeAllModals);
@@ -1950,7 +1758,7 @@
       setFeedbackType(pill.dataset.type);
     });
 
-    // Feedback form submission -> writes directly to 公告試算表 -> 「問題回報」分頁
+    // Feedback form submission -> writes to 公告試算表 -> 「問題回報」分頁
     $("feedbackForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const message = $("fbMessage").value.trim();
@@ -1970,11 +1778,7 @@
 
       if (!hasLiveGasApi()) {
         closeAllModals();
-        showToast(
-          "✓ 預覽模式已收到回報（於 config.js 填入 GAS 網址後即自動寫入公告試算表「問題回報」分頁）",
-          null,
-          4400
-        );
+        showToast("✓ 已收到你的回報，感謝協助 🙏", null, 3400);
         $("fbMessage").value = "";
         $("fbTarget").value = "";
         return;
@@ -2002,7 +1806,7 @@
         closeAllModals();
         $("fbMessage").value = "";
         $("fbTarget").value = "";
-        showToast("✓ 已送出！資料已寫入公告試算表「問題回報」分頁，感謝協助 🙏", null, 3800);
+        showToast("✓ 已送出回報，感謝協助 🙏", null, 3600);
       } catch {
         showToast("送出失敗，請檢查網路連線後再試一次");
       } finally {
@@ -2011,8 +1815,7 @@
       }
     });
 
-    // Backdrop & ESC close
-    ["qrModal", "favoritesModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
+    ["qrModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
       const el = $(id);
       if (el) {
         el.addEventListener("click", (e) => {
@@ -2028,7 +1831,6 @@
 
   // --- Bootstrap ---
   async function init() {
-    loadFavorites();
     loadSavedMember();
     loadAdminSession();
     initPwaFeatures();
@@ -2036,7 +1838,6 @@
 
     if (CFG.ASSOCIATION_LINKS) {
       if (CFG.ASSOCIATION_LINKS.facebook) {
-        $("hubFbLink").href = CFG.ASSOCIATION_LINKS.facebook;
         $("aboutFbLink").href = CFG.ASSOCIATION_LINKS.facebook;
       }
       if (CFG.ASSOCIATION_LINKS.apply) {
@@ -2054,9 +1855,7 @@
     }
   }
 
-  init().catch((err) => {
-    const meta = $("footerMeta");
-    if (meta) meta.textContent = `載入失敗：${err.message}`;
+  init().catch(() => {
     showToast("載入資料時發生錯誤，請重新整理頁面");
   });
 })();

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#14161b" />
-  <meta name="description" content="台灣清酒協會（Taiwan Sake Association）網頁版電子會員卡：支援手機安裝 App、離線秒開出示電子會員證與 QR Code、協會最新公告與專屬特約商店查詢。" />
+  <meta name="description" content="台灣清酒協會（Taiwan Sake Association）網頁版電子會員卡：支援手機安裝 App、離線秒開出示電子會員證與 QR Code、本月推薦酒款、協會最新公告與專屬特約商店查詢。" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -16,25 +16,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Navigation Bar -->
+    <!-- Clean Minimal Header -->
     <header class="top-bar">
       <div class="brand-cluster">
         <div class="app-logo" aria-hidden="true">
           <img src="./assets/logo.png" alt="" width="44" height="44" />
         </div>
-        <div>
-          <div class="title-row">
-            <h1 class="app-title">台灣清酒協會</h1>
-            <span class="app-subtitle">電子會員卡</span>
-          </div>
-          <div class="status-pill" id="statusPill" title="會員卡與公告資料同步狀態">
-            <span class="pulse-dot" id="statusPulseDot"></span>
-            <span id="statusText">離線可用・即時同步</span>
-          </div>
+        <div class="title-row">
+          <h1 class="app-title">台灣清酒協會</h1>
+          <span class="app-subtitle">電子會員卡</span>
         </div>
       </div>
 
@@ -44,29 +38,22 @@
           <span>安裝 App</span>
         </button>
 
-        <button class="btn btn-ghost" id="btnOpenFavorites" type="button" title="查看已收藏的特約商店與協會公告">
-          <svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
-          <span>收藏</span>
-          <span class="count-chip" id="favTotalBadge">0</span>
-        </button>
-
-        <button class="btn btn-ghost hidden" id="btnSwitchMember" type="button" title="切換會員身分或登出">
+        <button class="btn btn-ghost hidden" id="btnSwitchMember" type="button" title="登出目前會員卡">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-          <span id="switchMemberLabel">切換會員</span>
-        </button>
-
-        <button class="btn btn-primary" id="btnRefreshAll" type="button" title="同步最新公告與特約商店資料">
-          <svg class="ico spin-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-          <span id="refreshBtnLabel">立即更新</span>
+          <span>登出</span>
         </button>
       </div>
     </header>
 
-    <!-- Navigation Tabs & Global Search Strip -->
+    <!-- Navigation Tabs Strip -->
     <section class="control-strip">
       <div class="category-tabs" id="mainTabs" role="tablist" aria-label="功能分頁">
         <button class="tab-pill active" data-tab="card" type="button" role="tab" aria-selected="true">
           <span>電子會員卡</span>
+        </button>
+        <button class="tab-pill" data-tab="recommend" type="button" role="tab" aria-selected="false">
+          <span>本月推薦</span>
+          <span class="tab-badge" id="recTabCount">0</span>
         </button>
         <button class="tab-pill" data-tab="news" type="button" role="tab" aria-selected="false">
           <span>最新公告</span>
@@ -80,207 +67,129 @@
           <span>協會資訊</span>
         </button>
       </div>
-
-      <div class="global-search-wrap">
-        <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="globalSearchInput" type="search" placeholder="搜尋公告、特約商店、地區或優惠..." autocomplete="off" />
-      </div>
     </section>
 
     <!-- Main Stage -->
     <main class="main-stage">
-      <!-- Global Search Results -->
-      <section class="search-results-section hidden" id="globalResultsSection" aria-live="polite">
-        <div class="section-head">
-          <h2 id="globalResultsTitle">搜尋結果</h2>
-          <button class="btn-link" id="btnClearGlobalSearch" type="button">返回原本頁面</button>
-        </div>
-        <div id="globalResultsList" class="cards-stack"></div>
-      </section>
-
-      <!-- Tab 1: Electronic Membership Card + Overview Hub -->
+      <!-- Tab 1: Pure Focused Membership Card Page -->
       <section class="tab-panel" id="tabCard" data-panel="card">
-        <div class="card-dashboard">
-          <!-- Left Column: Login Form OR Rendered Membership Card -->
-          <div class="card-stage-col">
-            <!-- State A: Member Verification Form -->
-            <div class="login-surface" id="loginCardBox">
-              <div class="login-crest-row">
-                <img src="./assets/logo.png" alt="台灣清酒協會" class="login-crest" width="60" height="60" />
-                <div>
-                  <h2 class="login-title">台灣清酒協會</h2>
-                  <p class="login-subtitle">會員身分安全檢測系統</p>
-                </div>
-              </div>
-
-              <form id="loginForm" class="login-form" novalidate>
-                <label class="field">
-                  <span>會員姓名 <em class="req">*</em></span>
-                  <input type="text" id="inputName" placeholder="請輸入您的真實姓名" autocomplete="name" required />
-                </label>
-
-                <label class="field">
-                  <span>電話末四碼 <em class="req">*</em></span>
-                  <input type="tel" id="inputPhoneTail" inputmode="numeric" placeholder="請輸入註冊電話後 4 碼，如：5678" maxlength="4" autocomplete="off" required />
-                </label>
-
-                <label class="remember-row">
-                  <input type="checkbox" id="rememberMemberCheck" checked />
-                  <span>在本機記住我的會員卡（離線也能秒開出示）</span>
-                </label>
-
-                <button class="btn btn-gold btn-full" id="submitLoginBtn" type="submit">
-                  <span>確認身分並登入</span>
-                </button>
-
-                <div class="login-error hidden" id="loginErrorMsg" role="alert"></div>
-              </form>
-
-              <div class="demo-hint-box hidden" id="demoHintBox">
-                <span class="demo-pill">預覽模式</span>
-                <span>尚未綁定試算表 API，可使用測試資料體驗：</span>
-                <button type="button" class="btn-inline-demo" id="btnFillDemo">代入 蘇富聖 / 2171</button>
+        <div class="card-solo-stage">
+          <!-- State A: Member Verification Form -->
+          <div class="login-surface" id="loginCardBox">
+            <div class="login-crest-row">
+              <img src="./assets/logo.png" alt="台灣清酒協會" class="login-crest" width="60" height="60" />
+              <div>
+                <h2 class="login-title">台灣清酒協會</h2>
+                <p class="login-subtitle">會員身分安全檢測系統</p>
               </div>
             </div>
 
-            <!-- State B: Authenticated Digital Membership Card -->
-            <div class="member-card-stage hidden" id="memberCardStage">
-              <div class="membership-card-frame" id="membershipCardEl">
-                <img
-                  class="card-bg-img"
-                  id="cardBgImg"
-                  src="./assets/card-bg.webp"
-                  alt="台灣清酒協會 電子會員卡底圖"
-                  draggable="false"
-                />
-                <div class="card-sheen" aria-hidden="true"></div>
+            <form id="loginForm" class="login-form" novalidate>
+              <label class="field">
+                <span>會員姓名 <em class="req">*</em></span>
+                <input type="text" id="inputName" placeholder="請輸入您的真實姓名" autocomplete="name" required />
+              </label>
 
-                <div class="card-info-overlay">
-                  <div class="member-level-tag" id="cardMemberLevel">一般會員</div>
-                  <div class="member-name" id="cardMemberName">會員姓名</div>
-                  <div class="info-row info-no" id="cardMemberNoRow" title="點擊複製會員編號">
-                    <span>NO.</span><strong id="cardMemberNo">SK0000000</strong>
-                  </div>
-                  <div class="info-row info-expiry">
-                    有效日期：<span id="cardMemberExpiry">2027/12/31</span>
-                  </div>
-                </div>
+              <label class="field">
+                <span>電話末四碼 <em class="req">*</em></span>
+                <input type="tel" id="inputPhoneTail" inputmode="numeric" placeholder="請輸入註冊電話後 4 碼，如：5678" maxlength="4" autocomplete="off" required />
+              </label>
 
-                <button
-                  type="button"
-                  class="qrcode-box-trigger"
-                  id="btnZoomQrFromCard"
-                  title="點擊放大 QR Code 方便掃描"
-                  aria-label="放大 QR Code"
-                >
-                  <div id="cardQrMount" class="card-qr-mount"></div>
-                </button>
-              </div>
+              <label class="remember-row">
+                <input type="checkbox" id="rememberMemberCheck" checked />
+                <span>在本機記住我的會員卡（離線也能秒開出示）</span>
+              </label>
 
-              <!-- Quick Action Bar directly beneath card -->
-              <div class="card-quick-actions">
-                <button class="btn btn-gold" id="btnOpenQrModal" type="button">
-                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3h-3"/><path d="M14 20h7"/></svg>
-                  <span>放大 QR Code</span>
-                </button>
-                <button class="btn btn-ghost" id="btnCopyMemberNo" type="button">
-                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                  <span>複製編號</span>
-                </button>
-                <button class="btn btn-ghost" id="btnSaveCardPng" type="button" title="將電子會員卡存成高畫質圖片">
-                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                  <span>存成圖片</span>
-                </button>
-              </div>
+              <button class="btn btn-gold btn-full" id="submitLoginBtn" type="submit">
+                <span>確認身分並登入</span>
+              </button>
+
+              <div class="login-error hidden" id="loginErrorMsg" role="alert"></div>
+            </form>
+
+            <div class="demo-hint-box hidden" id="demoHintBox">
+              <span class="demo-pill">預覽模式</span>
+              <span>可使用測試資料體驗：</span>
+              <button type="button" class="btn-inline-demo" id="btnFillDemo">代入 蘇富聖 / 2171</button>
             </div>
           </div>
 
-          <!-- Right Column: Web Dashboard Companion Hub -->
-          <div class="card-hub-col">
-            <div class="surface-card member-summary-card" id="memberSummaryCard">
-              <div class="surface-head">
-                <div>
-                  <span class="eyebrow">DIGITAL MEMBERSHIP</span>
-                  <h3 id="summaryHeading">歡迎使用網頁版電子會員卡</h3>
-                </div>
-                <span class="status-badge" id="summaryStatusBadge">未驗證</span>
-              </div>
+          <!-- State B: Authenticated Digital Membership Card -->
+          <div class="member-card-stage hidden" id="memberCardStage">
+            <div class="membership-card-frame" id="membershipCardEl">
+              <img
+                class="card-bg-img"
+                id="cardBgImg"
+                src="./assets/card-bg.webp"
+                alt="台灣清酒協會 電子會員卡底圖"
+                draggable="false"
+              />
+              <div class="card-sheen" aria-hidden="true"></div>
 
-              <p class="surface-desc" id="summaryDesc">
-                輸入「會員姓名」與「電話末四碼」即可領取專屬電子會員證。支援加到手機主畫面，展場或地下室無網路也能秒開出示。
-              </p>
-
-              <div class="summary-metrics hidden" id="summaryMetrics">
-                <div class="metric-box">
-                  <span class="metric-label">會員等級</span>
-                  <strong class="metric-val" id="metricLevel">—</strong>
+              <div class="card-info-overlay">
+                <div class="member-level-tag" id="cardMemberLevel">一般會員</div>
+                <div class="member-name" id="cardMemberName">會員姓名</div>
+                <div class="info-row info-no" id="cardMemberNoRow" title="點擊複製會員編號">
+                  <span>NO.</span><strong id="cardMemberNo">SK0000000</strong>
                 </div>
-                <div class="metric-box clickable" id="metricNoBox" title="點擊複製會員編號">
-                  <span class="metric-label">會員編號</span>
-                  <strong class="metric-val mono" id="metricNo">—</strong>
-                </div>
-                <div class="metric-box">
-                  <span class="metric-label">有效日期</span>
-                  <strong class="metric-val" id="metricExpiry">—</strong>
+                <div class="info-row info-expiry">
+                  有效日期：<span id="cardMemberExpiry">2027/12/31</span>
                 </div>
               </div>
 
-              <div class="quick-links-strip">
-                <button class="mini-pill-btn" type="button" data-jump-tab="news">
-                  📢 查看最新公告 (<span id="hubNewsCount">0</span>)
-                </button>
-                <button class="mini-pill-btn" type="button" data-jump-tab="shops">
-                  🍶 瀏覽特約商店 (<span id="hubShopsCount">0</span>)
-                </button>
-                <a class="mini-pill-btn" id="hubFbLink" href="https://www.facebook.com/TaiwanSakeAssociation.TSA" target="_blank" rel="noopener noreferrer">
-                  官方臉書 ↗
-                </a>
-              </div>
+              <button
+                type="button"
+                class="qrcode-box-trigger"
+                id="btnZoomQrFromCard"
+                title="點擊放大 QR Code 方便掃描"
+                aria-label="放大 QR Code"
+              >
+                <div id="cardQrMount" class="card-qr-mount"></div>
+              </button>
             </div>
 
-            <!-- Latest Announcements Preview -->
-            <div class="surface-card">
-              <div class="surface-head">
-                <div>
-                  <span class="eyebrow">ANNOUNCEMENTS</span>
-                  <h3>協會最新公告</h3>
-                </div>
-                <button class="btn-link" type="button" data-jump-tab="news">查看全部 →</button>
-              </div>
-              <div class="compact-list" id="hubNewsPreview"></div>
-            </div>
-
-            <!-- Partner Shops Preview -->
-            <div class="surface-card">
-              <div class="surface-head">
-                <div>
-                  <span class="eyebrow">PARTNER SHOPS</span>
-                  <h3>專屬特約商戶</h3>
-                </div>
-                <button class="btn-link" type="button" data-jump-tab="shops">依地區瀏覽 →</button>
-              </div>
-              <div class="compact-list" id="hubShopsPreview"></div>
+            <!-- Quick Action Bar directly beneath card -->
+            <div class="card-quick-actions">
+              <button class="btn btn-gold" id="btnOpenQrModal" type="button">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3h-3"/><path d="M14 20h7"/></svg>
+                <span>放大 QR Code</span>
+              </button>
+              <button class="btn btn-ghost" id="btnCopyMemberNo" type="button">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span>複製編號</span>
+              </button>
+              <button class="btn btn-ghost" id="btnSaveCardPng" type="button" title="將電子會員卡存成高畫質圖片">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>存成圖片</span>
+              </button>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Tab 2: Announcements Full View -->
+      <!-- Tab 2: Monthly Sake Recommendations (本月推薦) -->
+      <section class="tab-panel hidden" id="tabRecommend" data-panel="recommend">
+        <div class="section-head">
+          <div>
+            <h2>本月推薦</h2>
+            <p class="section-sub">台灣清酒協會每月精選清酒款、品飲風味筆記與推薦人分享</p>
+          </div>
+        </div>
+        <div class="rec-grid" id="recGridFull"></div>
+      </section>
+
+      <!-- Tab 3: Announcements Full View -->
       <section class="tab-panel hidden" id="tabNews" data-panel="news">
         <div class="section-head">
           <div>
             <h2>協會最新公告</h2>
-            <p class="section-sub">點選任一公告即可展開完整內容、報名連結或加入收藏</p>
-          </div>
-          <div class="filter-chips" id="newsFilterChips">
-            <button class="chip active" data-news-filter="all" type="button">全部公告</button>
-            <button class="chip" data-news-filter="favorites" type="button">已收藏</button>
+            <p class="section-sub">點選任一公告即可展開完整內容與相關報名連結</p>
           </div>
         </div>
         <div class="cards-stack" id="newsListFull"></div>
       </section>
 
-      <!-- Tab 3: Partner Shops Full View -->
+      <!-- Tab 4: Partner Shops Full View -->
       <section class="tab-panel hidden" id="tabShops" data-panel="shops">
         <div class="section-head">
           <div>
@@ -298,7 +207,7 @@
         <div class="shops-grid" id="shopsGridFull"></div>
       </section>
 
-      <!-- Tab 4: Association Info & Admin Management Portal -->
+      <!-- Tab 5: Association Info & Admin Management Portal -->
       <section class="tab-panel hidden" id="tabAbout" data-panel="about">
         <div class="about-grid">
           <div class="surface-card about-hero-card">
@@ -339,7 +248,7 @@
                 <span class="action-tile-ico">💬</span>
                 <div>
                   <strong>回報問題／推薦特約商店</strong>
-                  <small>自動寫入協會「問題回報」試算表</small>
+                  <small>直接送出至協會問題回報紀錄</small>
                 </div>
                 <span class="arrow">→</span>
               </button>
@@ -376,7 +285,7 @@
           <!-- Admin Login View -->
           <div id="adminLoginView">
             <p class="surface-desc">
-              供台灣清酒協會幹部登入管理：可即時上傳更換電子會員卡封面、新增／編輯特約商店與優惠內容、以及更新協會最新公告。
+              供台灣清酒協會幹部登入管理：可更新名片封面、維護本月推薦酒款、新增／編輯特約商店與更新協會公告。
             </p>
             <form id="adminLoginForm" class="admin-login-grid" novalidate>
               <label class="field">
@@ -396,12 +305,9 @@
 
           <!-- Admin Workspace View (shown after login) -->
           <div id="adminWorkspaceView" class="hidden">
-            <div class="admin-sync-banner" id="adminSyncBanner">
-              <span id="adminSyncText">目前為本機預覽同步模式（於 config.js 填入 GAS 網址後即自動寫入 Google 試算表）</span>
-            </div>
-
             <div class="admin-subtabs" id="adminSubtabs" role="tablist">
               <button class="chip active" type="button" data-admin-tab="cover">🖼️ 更新名片封面</button>
+              <button class="chip" type="button" data-admin-tab="recommend">🍶 管理本月推薦</button>
               <button class="chip" type="button" data-admin-tab="shops">🏪 管理特約商店</button>
               <button class="chip" type="button" data-admin-tab="news">📢 管理協會公告</button>
             </div>
@@ -444,7 +350,63 @@
               </div>
             </div>
 
-            <!-- Admin Subtab 2: Manage Partner Shops -->
+            <!-- Admin Subtab 2: Manage Monthly Recommendations (本月推薦) -->
+            <div class="admin-pane hidden" id="adminPaneRecommend" data-admin-pane="recommend">
+              <form id="adminRecForm" class="admin-edit-form">
+                <input type="hidden" id="adminRecEditId" value="" />
+                <div class="admin-form-title-row">
+                  <h4 id="adminRecFormTitle">新增本月推薦酒款</h4>
+                  <button class="btn-link hidden" id="btnCancelRecEdit" type="button">取消編輯</button>
+                </div>
+
+                <div class="admin-rec-upload-row">
+                  <div class="admin-rec-thumb-wrap">
+                    <img id="adminRecPreviewImg" src="./assets/sake-sample.svg" alt="酒款圖片預覽" />
+                  </div>
+                  <div class="admin-rec-upload-inputs">
+                    <div class="field">
+                      <span>上傳酒款圖片</span>
+                      <label class="upload-dropzone upload-dropzone-sm" for="adminRecFile">
+                        <input type="file" id="adminRecFile" accept="image/png,image/jpeg,image/webp" />
+                        <strong>點擊選擇酒款照片</strong>
+                        <small>支援 PNG / JPG / WebP，自動最佳化上傳</small>
+                      </label>
+                    </div>
+                    <label class="field">
+                      <span>或貼上圖片網址（選填）</span>
+                      <input type="url" id="adminRecImageUrl" placeholder="https://example.com/sake.jpg" />
+                    </label>
+                  </div>
+                </div>
+
+                <div class="form-row-2">
+                  <label class="field">
+                    <span>酒款名稱 <em class="req">*</em></span>
+                    <input type="text" id="adminRecName" placeholder="例如：十四代 中取純米吟釀" required maxlength="80" />
+                  </label>
+                  <label class="field">
+                    <span>推薦人 <em class="req">*</em></span>
+                    <input type="text" id="adminRecRecommender" placeholder="例如：富聖 / 理事某某" required maxlength="40" />
+                  </label>
+                </div>
+
+                <label class="field">
+                  <span>風味描述 <em class="req">*</em></span>
+                  <textarea id="adminRecFlavor" rows="3" required placeholder="例如：白桃與哈密瓜果香明顯，口感柔順甘甜、尾韻清透，適合微冰純飲或搭配清蒸白身魚..." maxlength="600"></textarea>
+                </label>
+
+                <div class="admin-form-actions">
+                  <button class="btn btn-gold" id="btnSubmitAdminRec" type="submit">＋ 新增本月推薦</button>
+                </div>
+              </form>
+
+              <div class="admin-list-wrap">
+                <span class="metric-label">現有本月推薦列表（可更新資訊或移除）</span>
+                <div class="admin-manage-list" id="adminRecsList"></div>
+              </div>
+            </div>
+
+            <!-- Admin Subtab 3: Manage Partner Shops -->
             <div class="admin-pane hidden" id="adminPaneShops" data-admin-pane="shops">
               <form id="adminShopForm" class="admin-edit-form">
                 <input type="hidden" id="adminShopEditId" value="" />
@@ -491,7 +453,7 @@
               </div>
             </div>
 
-            <!-- Admin Subtab 3: Manage Announcements -->
+            <!-- Admin Subtab 4: Manage Announcements -->
             <div class="admin-pane hidden" id="adminPaneNews" data-admin-pane="news">
               <form id="adminNewsForm" class="admin-edit-form">
                 <input type="hidden" id="adminNewsEditId" value="" />
@@ -531,9 +493,8 @@
       </section>
     </main>
 
-    <!-- Footer -->
+    <!-- Clean Minimal Footer -->
     <footer class="app-footer">
-      <div class="footer-meta-line" id="footerMeta">載入資料中...</div>
       <div class="footer-credit-row">
         <span class="footer-author">Designed by <strong>TaiwanSakeAssociation 2026</strong></span>
         <span class="footer-sep" aria-hidden="true">·</span>
@@ -580,28 +541,7 @@
     </div>
   </div>
 
-  <!-- Modal 2: My Favorites Popup -->
-  <div class="modal-backdrop hidden" id="favoritesModal" role="dialog" aria-modal="true" aria-labelledby="favoritesModalTitle">
-    <div class="modal-sheet">
-      <div class="modal-header">
-        <div class="modal-brand-info">
-          <div class="modal-brand-icon fav-badge-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="#fff" width="22" height="22"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
-          </div>
-          <div>
-            <h2 id="favoritesModalTitle">我的收藏清單</h2>
-            <p class="modal-sub">快速取用你收藏的特約商店與協會重要公告，存在本機離線也可查</p>
-          </div>
-        </div>
-        <button class="icon-btn close-btn" id="closeFavoritesModal" type="button" aria-label="關閉">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="modal-body" id="favoritesListBody"></div>
-    </div>
-  </div>
-
-  <!-- Modal 3: Buy Me a Sake (請富聖喝杯酒) -->
+  <!-- Modal 2: Buy Me a Sake (請富聖喝杯酒) -->
   <div class="modal-backdrop hidden" id="sakeTreatModal" role="dialog" aria-modal="true" aria-labelledby="sakeTreatModalTitle">
     <div class="modal-sheet modal-compact">
       <div class="modal-header">
@@ -637,7 +577,7 @@
     </div>
   </div>
 
-  <!-- Modal 4: Feedback / Recommend Partner Shop Popup (writes to 公告試算表 -> 問題回報) -->
+  <!-- Modal 3: Feedback / Recommend Partner Shop Popup -->
   <div class="modal-backdrop hidden" id="feedbackModal" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle">
     <div class="modal-sheet modal-compact">
       <div class="modal-header">
@@ -649,7 +589,7 @@
           </div>
           <div>
             <h2 id="feedbackModalTitle">回報問題／推薦特約</h2>
-            <p class="modal-sub">填完直接送出，自動寫入協會公告試算表「問題回報」分頁</p>
+            <p class="modal-sub">填完直接送出，協會將盡速協助處理</p>
           </div>
         </div>
         <button class="icon-btn close-btn" id="closeFeedbackModal" type="button" aria-label="關閉">
@@ -696,7 +636,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="./lib/qrcode.min.js"></script>
-  <script src="./config.js"></script>
-  <script src="./app.js"></script>
+  <script src="./config.js?v=3"></script>
+  <script src="./app.js?v=3"></script>
 </body>
 </html>

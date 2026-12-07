@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="600" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#191d25"/>
+      <stop offset="100%" stop-color="#0f1218"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#efe2cf"/>
+      <stop offset="100%" stop-color="#bfa37b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="48%" r="45%">
+      <stop offset="0%" stop-color="rgba(223,207,184,0.16)"/>
+      <stop offset="100%" stop-color="rgba(223,207,184,0)"/>
+    </radialGradient>
+  </defs>
+  <rect width="600" height="450" fill="url(#bg)"/>
+  <circle cx="300" cy="215" r="190" fill="url(#glow)"/>
+  <circle cx="300" cy="215" r="130" stroke="rgba(223,207,184,0.22)" stroke-width="1.5" stroke-dasharray="4 6"/>
+  <!-- Sake Bottle (Isshobin / Yongo-bin silhouette) -->
+  <rect x="280" y="72" width="40" height="18" rx="4" fill="url(#gold)"/>
+  <path d="M284 90h32v52c0 16 26 28 32 54v164c0 12-9 20-21 20h-54c-12 0-21-8-21-20V196c6-26 32-38 32-54V90Z" fill="#17386b" stroke="rgba(223,207,184,0.65)" stroke-width="2.2"/>
+  <!-- Bottle Label -->
+  <rect x="266" y="206" width="68" height="118" rx="4" fill="#f6f1e6"/>
+  <rect x="271" y="211" width="58" height="108" rx="2" stroke="#bfa37b" stroke-width="1.2" fill="none"/>
+  <text x="300" y="246" text-anchor="middle" fill="#162133" font-family="serif" font-size="22" font-weight="700">純</text>
+  <text x="300" y="274" text-anchor="middle" fill="#162133" font-family="serif" font-size="22" font-weight="700">米</text>
+  <text x="300" y="302" text-anchor="middle" fill="#162133" font-family="serif" font-size="22" font-weight="700">吟</text>
+  <!-- Ochoko Cup -->
+  <path d="M366 328h54l-5 36c-2 10-10 16-22 16s-20-6-22-16l-5-36Z" fill="#f6f1e6" stroke="url(#gold)" stroke-width="2"/>
+  <line x1="372" y1="344" x2="414" y2="344" stroke="#174182" stroke-width="3"/>
+  <line x1="374" y1="354" x2="412" y2="354" stroke="#174182" stroke-width="3"/>
+  <text x="300" y="420" text-anchor="middle" fill="rgba(223,207,184,0.65)" font-family="sans-serif" font-size="13" letter-spacing="4">TAIWAN SAKE ASSOCIATION SELECTION</text>
+</svg>

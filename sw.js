@@ -1,15 +1,16 @@
-const CACHE_VERSION = "saketainan-pwa-v2";
+const CACHE_VERSION = "saketainan-pwa-v3";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./config.js",
-  "./app.js",
+  "./styles.css?v=3",
+  "./config.js?v=3",
+  "./app.js?v=3",
   "./manifest.webmanifest",
   "./lib/qrcode.min.js",
   "./assets/card-bg.webp",
   "./assets/card-bg-clean.webp",
   "./assets/logo.png",
+  "./assets/sake-sample.svg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./data/fallback.json"

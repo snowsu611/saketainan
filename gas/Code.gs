@@ -1,9 +1,9 @@
 /**
  * 台灣清酒協會 電子會員卡｜Google Apps Script 後端 API（雙試算表完整串接版）
  *
- * 已預先綁定你的兩份協會試算表與實際工作表欄位：
  * 1. 公告試算表 (1IyzY2G5clvdfVh81eU9TkyZ0C0rif3WtIbNHNXxTvrk)
  *    - 「最新公告」：時間 | 公告標題 | 公告內容
+ *    - 「本月推薦」：圖片網址 | 酒款名稱 | 風味描述 | 推薦人 | 更新時間
  *    - 「問題回報」：時間 | 類型 | 相關店家/主旨 | 內容說明 | 姓名/暱稱 | 會員編號
  *    - 「系統設定」（自動建立）：儲存會員卡最新封面網址
  *
@@ -12,16 +12,17 @@
  *    - 「特約商店」：店家名稱 | 優惠內容 | 電話 | 地區 | 地址
  *
  * 部署方式：
- * 1. 在 Google Apps Script 貼上本程式碼（建議放在公告試算表或會員名冊試算表的 Apps Script 皆可）。
+ * 1. 在 Google Apps Script 貼上本程式碼並存檔。
  * 2. 點右上角「部署」→「新增部署作業」→ 類型選「網頁應用程式」→ 執行身分「我」→ 存取權限「所有人」→ 部署。
- * 3. 初次授權請允許存取 Google 試算表與 Google 雲端硬碟（供後台直接上傳會員卡封面圖檔）。
+ * 3. 初次授權請允許存取 Google 試算表與 Google 雲端硬碟（供後台直接上傳名片封面與本月推薦酒款照片）。
  * 4. 複製產生的 https://script.google.com/macros/s/.../exec 網址貼到前端 config.js 的 GAS_API_URL！
  */
 
 const CONFIG = {
-  // 公告／問題回報／系統設定 試算表 ID
+  // 公告／本月推薦／問題回報／系統設定 試算表 ID
   NEWS_SPREADSHEET_ID: "1IyzY2G5clvdfVh81eU9TkyZ0C0rif3WtIbNHNXxTvrk",
   NEWS_SHEET_NAME: "最新公告",
+  RECOMMENDATIONS_SHEET_NAME: "本月推薦",
   FEEDBACK_SHEET_NAME: "問題回報",
   SETTINGS_SHEET_NAME: "系統設定",
 
@@ -34,8 +35,9 @@ const CONFIG = {
   ADMIN_USERNAME: "admin",
   ADMIN_PASSWORD: "1960",
 
-  // 上傳會員卡封面時使用的 Google Drive 資料夾名稱
+  // 上傳圖片時使用的 Google Drive 資料夾名稱
   COVER_DRIVE_FOLDER_NAME: "台灣清酒協會_會員卡封面",
+  REC_DRIVE_FOLDER_NAME: "台灣清酒協會_本月推薦酒款",
 
   // 預設會員卡 QR Code 網址
   DEFAULT_QR_URL:
@@ -60,7 +62,7 @@ function verifyAdmin(body) {
 
 /**
  * GET API:
- * - ?action=public                          -> 取得最新公告、特約商店、最新名片封面
+ * - ?action=public                          -> 取得本月推薦、最新公告、特約商店、名片封面
  * - ?action=login&name=蘇富聖&phoneTail=2171 -> 驗證會員名冊並回傳電子會員卡資料
  */
 function doGet(e) {
@@ -82,14 +84,17 @@ function doGet(e) {
 
 /**
  * POST API:
- * - action="feedback"          -> 直接寫入公告試算表的「問題回報」分頁
+ * - action="feedback"          -> 寫入公告試算表「問題回報」分頁
  * - action="admin_verify"      -> 驗證管理員帳密
- * - action="admin_update_cover"-> 上傳更新名片封面（圖檔存雲端硬碟並記錄網址到「系統設定」）
- * - action="admin_add_shop"    -> 新增特約商店到會員名冊試算表的「特約商店」分頁
- * - action="admin_update_shop" -> 更新現有特約商店
+ * - action="admin_update_cover"-> 上傳更新名片封面
+ * - action="admin_add_rec"     -> 新增酒款至公告試算表「本月推薦」分頁
+ * - action="admin_update_rec"  -> 更新「本月推薦」酒款
+ * - action="admin_delete_rec"  -> 移除「本月推薦」酒款
+ * - action="admin_add_shop"    -> 新增特約商店
+ * - action="admin_update_shop" -> 更新特約商店
  * - action="admin_delete_shop" -> 刪除特約商店
- * - action="admin_add_news"    -> 新增公告到公告試算表的「最新公告」分頁
- * - action="admin_update_news" -> 修改現有公告
+ * - action="admin_add_news"    -> 新增公告
+ * - action="admin_update_news" -> 修改公告
  * - action="admin_delete_news" -> 刪除公告
  */
 function doPost(e) {
@@ -109,12 +114,14 @@ function doPost(e) {
       return jsonResponse({ success: true });
     }
 
-    // All other admin actions require valid admin credentials
     if (!verifyAdmin(body)) {
       return jsonResponse({ success: false, message: "管理權限驗證失敗，請重新登入" });
     }
 
     if (action === "admin_update_cover") return handleUpdateCover(body);
+    if (action === "admin_add_rec") return handleAddRec(body.rec || {});
+    if (action === "admin_update_rec") return handleUpdateRec(body.rec || {});
+    if (action === "admin_delete_rec") return handleDeleteRec(body.rec || {});
     if (action === "admin_add_shop") return handleAddShop(body.shop || {});
     if (action === "admin_update_shop") return handleUpdateShop(body.shop || {});
     if (action === "admin_delete_shop") return handleDeleteShop(body.shop || {});
@@ -129,8 +136,45 @@ function doPost(e) {
 }
 
 /* =========================================================
+   Shared Google Drive Image Upload Helper
+   ========================================================= */
+function saveImageIfDataUrl(imageStr, folderName, filePrefix) {
+  const str = String(imageStr || "").trim();
+  if (!str) return "";
+  if (str.indexOf("data:image/") !== 0) return str;
+
+  const parts = str.split(",");
+  const mimeMatch = parts[0].match(/data:(image\/[a-zA-Z0-9.+-]+);base64/);
+  const mimeType = mimeMatch ? mimeMatch[1] : "image/jpeg";
+  const ext =
+    mimeType.indexOf("webp") !== -1
+      ? "webp"
+      : mimeType.indexOf("png") !== -1
+      ? "png"
+      : "jpg";
+  const bytes = Utilities.base64Decode(parts[1]);
+  const fileName =
+    filePrefix +
+    "_" +
+    Utilities.formatDate(new Date(), "Asia/Taipei", "yyyyMMdd_HHmmss") +
+    "." +
+    ext;
+  const blob = Utilities.newBlob(bytes, mimeType, fileName);
+
+  const folder = getOrCreateFolder(folderName);
+  const file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return "https://lh3.googleusercontent.com/d/" + file.getId();
+}
+
+function getOrCreateFolder(folderName) {
+  const it = DriveApp.getFoldersByName(folderName);
+  if (it.hasNext()) return it.next();
+  return DriveApp.createFolder(folderName);
+}
+
+/* =========================================================
    Member Verification (會員名冊試算表 -> 會員資料)
-   欄位：會員編號 | 姓名 | 等級 | 到期日 | 狀態 | 信箱 | 電話
    ========================================================= */
 function handleMemberLogin(name, phoneTail) {
   const cleanName = String(name).trim();
@@ -201,12 +245,13 @@ function handleMemberLogin(name, phoneTail) {
 }
 
 /* =========================================================
-   Public Data Fetch (最新公告 + 特約商店 + 系統設定封面)
+   Public Data Fetch (本月推薦 + 最新公告 + 特約商店 + 封面)
    ========================================================= */
 function handlePublicData() {
   const newsSs = SpreadsheetApp.openById(CONFIG.NEWS_SPREADSHEET_ID);
   const membersSs = SpreadsheetApp.openById(CONFIG.MEMBERS_SPREADSHEET_ID);
 
+  const recommendations = readRecommendations(newsSs);
   const announcements = readNews(newsSs);
   const shops = readShops(membersSs);
   const cardCoverUrl = readSetting(newsSs, "cardCoverUrl");
@@ -216,9 +261,39 @@ function handlePublicData() {
     success: true,
     updatedAt,
     cardCoverUrl,
+    recommendations,
     announcements,
     shops,
   });
+}
+
+function readRecommendations(newsSs) {
+  const sheet = newsSs.getSheetByName(CONFIG.RECOMMENDATIONS_SHEET_NAME);
+  if (!sheet) return [];
+  const values = sheet.getDataRange().getDisplayValues();
+  if (values.length < 2) return [];
+
+  const headers = values[0].map((h) => String(h).trim());
+  const idxImg = findCol(headers, ["圖片網址", "圖片", "照片"], 0);
+  const idxName = findCol(headers, ["酒款名稱", "酒款", "名稱"], 1);
+  const idxFlavor = findCol(headers, ["風味描述", "風味", "描述"], 2);
+  const idxRec = findCol(headers, ["推薦人", "推薦"], 3);
+
+  const list = [];
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const name = String(row[idxName] || "").trim();
+    if (!name) continue;
+    list.push({
+      id: "rec-row-" + (i + 1),
+      rowIndex: i + 1,
+      imageUrl: String(row[idxImg] || "").trim(),
+      name,
+      flavor: String(row[idxFlavor] || "").trim(),
+      recommender: String(row[idxRec] || "").trim(),
+    });
+  }
+  return list.reverse();
 }
 
 function readNews(newsSs) {
@@ -239,14 +314,13 @@ function readNews(newsSs) {
     if (!title) continue;
     list.push({
       id: "news-row-" + (i + 1),
-      rowIndex: i + 1, // 1-based sheet row
+      rowIndex: i + 1,
       date: String(row[idxDate] || "").trim(),
       title,
       category: "協會公告",
       content: String(row[idxContent] || "").trim(),
     });
   }
-  // Newest announcements (bottom rows in sheet) displayed first
   return list.reverse();
 }
 
@@ -282,7 +356,7 @@ function readShops(membersSs) {
 }
 
 /* =========================================================
-   Feedback Submission (寫入公告試算表 -> 問題回報)
+   Feedback Submission (公告試算表 -> 問題回報)
    ========================================================= */
 function handleFeedback(body) {
   const ss = SpreadsheetApp.openById(CONFIG.NEWS_SPREADSHEET_ID);
@@ -291,7 +365,6 @@ function handleFeedback(body) {
     sheet = ss.insertSheet(CONFIG.FEEDBACK_SHEET_NAME);
   }
 
-  // If the feedback tab is currently blank, automatically write clean column headers
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(["時間", "類型", "相關店家/主旨", "內容說明", "姓名/暱稱", "會員編號"]);
   }
@@ -309,6 +382,70 @@ function handleFeedback(body) {
 }
 
 /* =========================================================
+   Admin: Monthly Recommendations CRUD (公告試算表 -> 本月推薦)
+   欄位：圖片網址 | 酒款名稱 | 風味描述 | 推薦人 | 更新時間
+   ========================================================= */
+function getOrInitRecSheet() {
+  const ss = SpreadsheetApp.openById(CONFIG.NEWS_SPREADSHEET_ID);
+  let sheet = ss.getSheetByName(CONFIG.RECOMMENDATIONS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG.RECOMMENDATIONS_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["圖片網址", "酒款名稱", "風味描述", "推薦人", "更新時間"]);
+  }
+  return sheet;
+}
+
+function handleAddRec(rec) {
+  const sheet = getOrInitRecSheet();
+  const imgUrl = saveImageIfDataUrl(
+    rec.imageUrl || "",
+    CONFIG.REC_DRIVE_FOLDER_NAME,
+    "tsa_sake_rec"
+  );
+  sheet.appendRow([
+    imgUrl,
+    String(rec.name || "").trim(),
+    String(rec.flavor || "").trim(),
+    String(rec.recommender || "").trim(),
+    nowTaipei(),
+  ]);
+  return jsonResponse({ success: true, imageUrl: imgUrl });
+}
+
+function handleUpdateRec(rec) {
+  const sheet = getOrInitRecSheet();
+  const rowIdx = Number(rec.rowIndex);
+  if (!rowIdx || rowIdx < 2 || rowIdx > sheet.getLastRow()) {
+    return jsonResponse({ success: false, message: "找不到指定的推薦項目，請重新整理後再試" });
+  }
+  const imgUrl = saveImageIfDataUrl(
+    rec.imageUrl || "",
+    CONFIG.REC_DRIVE_FOLDER_NAME,
+    "tsa_sake_rec"
+  );
+  sheet.getRange(rowIdx, 1, 1, 5).setValues([[
+    imgUrl,
+    String(rec.name || "").trim(),
+    String(rec.flavor || "").trim(),
+    String(rec.recommender || "").trim(),
+    nowTaipei(),
+  ]]);
+  return jsonResponse({ success: true, imageUrl: imgUrl });
+}
+
+function handleDeleteRec(rec) {
+  const sheet = getOrInitRecSheet();
+  const rowIdx = Number(rec.rowIndex);
+  if (!rowIdx || rowIdx < 2 || rowIdx > sheet.getLastRow()) {
+    return jsonResponse({ success: false, message: "找不到指定的推薦項目" });
+  }
+  sheet.deleteRow(rowIdx);
+  return jsonResponse({ success: true });
+}
+
+/* =========================================================
    Admin: Cover Image Upload & Settings (系統設定)
    ========================================================= */
 function handleUpdateCover(body) {
@@ -320,31 +457,13 @@ function handleUpdateCover(body) {
     return jsonResponse({ success: true, cardCoverUrl: "" });
   }
 
-  let finalUrl = coverData;
-  // If admin uploaded a local image file (base64 data URL), store it cleanly in Google Drive
-  if (coverData.indexOf("data:image/") === 0) {
-    const parts = coverData.split(",");
-    const mimeMatch = parts[0].match(/data:(image\/[a-zA-Z0-9.+-]+);base64/);
-    const mimeType = mimeMatch ? mimeMatch[1] : "image/jpeg";
-    const ext = mimeType.indexOf("webp") !== -1 ? "webp" : mimeType.indexOf("png") !== -1 ? "png" : "jpg";
-    const bytes = Utilities.base64Decode(parts[1]);
-    const fileName = "tsa_card_cover_" + Utilities.formatDate(new Date(), "Asia/Taipei", "yyyyMMdd_HHmmss") + "." + ext;
-    const blob = Utilities.newBlob(bytes, mimeType, fileName);
-
-    const folder = getOrCreateFolder(CONFIG.COVER_DRIVE_FOLDER_NAME);
-    const file = folder.createFile(blob);
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    finalUrl = "https://lh3.googleusercontent.com/d/" + file.getId();
-  }
-
+  const finalUrl = saveImageIfDataUrl(
+    coverData,
+    CONFIG.COVER_DRIVE_FOLDER_NAME,
+    "tsa_card_cover"
+  );
   writeSetting(ss, "cardCoverUrl", finalUrl);
   return jsonResponse({ success: true, cardCoverUrl: finalUrl });
-}
-
-function getOrCreateFolder(folderName) {
-  const it = DriveApp.getFoldersByName(folderName);
-  if (it.hasNext()) return it.next();
-  return DriveApp.createFolder(folderName);
 }
 
 function readSetting(ss, key) {
@@ -377,7 +496,6 @@ function writeSetting(ss, key, value) {
 
 /* =========================================================
    Admin: Partner Shops CRUD (會員名冊試算表 -> 特約商店)
-   欄位：店家名稱 | 優惠內容 | 電話 | 地區 | 地址
    ========================================================= */
 function handleAddShop(shop) {
   const ss = SpreadsheetApp.openById(CONFIG.MEMBERS_SPREADSHEET_ID);
@@ -401,7 +519,7 @@ function handleUpdateShop(shop) {
 
   const rowIdx = Number(shop.rowIndex);
   if (!rowIdx || rowIdx < 2 || rowIdx > sheet.getLastRow()) {
-    return jsonResponse({ success: false, message: "找不到指定的特約商店列，請先按「立即更新」再試" });
+    return jsonResponse({ success: false, message: "找不到指定的特約商店列" });
   }
   sheet.getRange(rowIdx, 1, 1, 5).setValues([[
     String(shop.name || "").trim(),
@@ -428,7 +546,6 @@ function handleDeleteShop(shop) {
 
 /* =========================================================
    Admin: Announcements CRUD (公告試算表 -> 最新公告)
-   欄位：時間 | 公告標題 | 公告內容
    ========================================================= */
 function handleAddNews(news) {
   const ss = SpreadsheetApp.openById(CONFIG.NEWS_SPREADSHEET_ID);
@@ -450,7 +567,7 @@ function handleUpdateNews(news) {
 
   const rowIdx = Number(news.rowIndex);
   if (!rowIdx || rowIdx < 2 || rowIdx > sheet.getLastRow()) {
-    return jsonResponse({ success: false, message: "找不到指定的公告列，請先按「立即更新」再試" });
+    return jsonResponse({ success: false, message: "找不到指定的公告列" });
   }
   sheet.getRange(rowIdx, 1, 1, 3).setValues([[
     String(news.date || "").trim(),
