@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
@@ -137,32 +137,42 @@
                 </div>
               </div>
 
-              <button
-                type="button"
-                class="qrcode-box-trigger"
-                id="btnZoomQrFromCard"
-                title="點擊放大 QR Code 方便掃描"
-                aria-label="放大 QR Code"
-              >
-                <div id="cardQrMount" class="card-qr-mount"></div>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  class="qrcode-box-trigger"
+                  id="btnZoomQrFromCard"
+                  title="點擊放大一次性核銷 QR Code"
+                  aria-label="放大一次性核銷 QR Code"
+                >
+                  <div id="cardQrMount" class="card-qr-mount"></div>
+                  <div class="qr-expired-overlay hidden" id="cardQrExpiredOverlay">
+                    <span>已逾時</span>
+                    <small>點此更新</small>
+                  </div>
+                </button>
+              </div>
 
-            <!-- Quick Action Bar directly beneath card -->
-            <div class="card-quick-actions">
-              <button class="btn btn-gold" id="btnOpenQrModal" type="button">
-                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3h-3"/><path d="M14 20h7"/></svg>
-                <span>放大 QR Code</span>
-              </button>
-              <button class="btn btn-ghost" id="btnCopyMemberNo" type="button">
-                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                <span>複製編號</span>
-              </button>
-              <button class="btn btn-ghost" id="btnSaveCardPng" type="button" title="將電子會員卡存成高畫質圖片">
-                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                <span>存成圖片</span>
-              </button>
-            </div>
+              <!-- One-Time QR 5-Minute Live Timer Bar -->
+              <div class="qr-timer-bar" id="qrTimerBar">
+                <span class="qr-timer-text" id="qrTimerText">⏱ 一次性核銷 QR・產生中...</span>
+                <button class="qr-refresh-chip" id="btnRegenerateQr" type="button">↻ 重新產生</button>
+              </div>
+
+              <!-- Quick Action Bar directly beneath card -->
+              <div class="card-quick-actions">
+                <button class="btn btn-gold" id="btnOpenQrModal" type="button">
+                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3h-3"/><path d="M14 20h7"/></svg>
+                  <span>放大 QR Code</span>
+                </button>
+                <button class="btn btn-ghost" id="btnOpenJoinModal" type="button" title="顯示協會入會申請表 QR Code 與連結">
+                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+                  <span>入會連結</span>
+                </button>
+                <button class="btn btn-ghost" id="btnSaveCardPng" type="button" title="將電子會員卡存成高畫質圖片">
+                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>存成圖片</span>
+                </button>
+              </div>
           </div>
         </div>
       </section>
@@ -236,13 +246,13 @@
                 </div>
                 <span class="arrow">↗</span>
               </a>
-              <a class="action-tile" id="aboutCheckinLink" href="https://docs.google.com/forms/d/e/1FAIpQLSdHoGU6FoujNDonQ4_nOBZlY8DRsyCZm8pAkA_MzZnGzHS9fg/viewform" target="_blank" rel="noopener noreferrer">
+              <a class="action-tile" id="aboutCheckinLink" href="./verify.html">
                 <span class="action-tile-ico">📲</span>
                 <div>
-                  <strong>會員 QR 報到／驗證表單</strong>
-                  <small>與會員卡 QR Code 相同連結</small>
+                  <strong>工作人員核銷驗證頁</strong>
+                  <small>掃描會員一次性 QR 即開啟核銷確認</small>
                 </div>
-                <span class="arrow">↗</span>
+                <span class="arrow">→</span>
               </a>
               <button class="action-tile" id="aboutFeedbackBtn" type="button">
                 <span class="action-tile-ico">💬</span>
@@ -515,8 +525,8 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3h-3"/><path d="M14 20h7"/></svg>
           </div>
           <div>
-            <h2 id="qrModalTitle">出示會員 QR Code</h2>
-            <p class="modal-sub" id="qrModalSub">調高螢幕亮度更方便現場人員掃描</p>
+            <h2 id="qrModalTitle">一次性報到／核銷 QR Code</h2>
+            <p class="modal-sub" id="qrModalSub">限 5 分鐘內使用一次，掃描確認後即自動作廢</p>
           </div>
         </div>
         <button class="icon-btn close-btn" id="closeQrModal" type="button" aria-label="關閉">
@@ -530,12 +540,46 @@
           <strong class="qr-member-name" id="qrModalName">—</strong>
           <span class="qr-member-no mono" id="qrModalNo">NO.—</span>
         </div>
+        <div class="qr-modal-timer-pill" id="qrModalTimerPill">⏱ 有效倒數 05:00</div>
         <div class="qr-stage-white">
           <div id="modalQrMount"></div>
         </div>
         <div class="qr-modal-actions">
-          <button class="btn btn-ghost" id="btnCopyQrLink" type="button">複製連結</button>
-          <a class="btn btn-gold" id="btnOpenQrLink" href="#" target="_blank" rel="noopener noreferrer">直接開啟表單 ↗</a>
+          <button class="btn btn-ghost" id="btnModalRegenerateQr" type="button">↻ 重新產生 QR</button>
+          <a class="btn btn-gold" id="btnOpenVerifyLink" href="./verify.html" target="_blank" rel="noopener noreferrer">開啟核銷頁 ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 1B: Association Join Link Floating QR Modal (入會連結) -->
+  <div class="modal-backdrop hidden" id="joinModal" role="dialog" aria-modal="true" aria-labelledby="joinModalTitle">
+    <div class="modal-sheet modal-compact">
+      <div class="modal-header">
+        <div class="modal-brand-info">
+          <div class="modal-brand-icon gold-badge-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+          </div>
+          <div>
+            <h2 id="joinModalTitle">台灣清酒協會 入會申請</h2>
+            <p class="modal-sub">掃描 QR Code 邀請好友加入台灣清酒協會</p>
+          </div>
+        </div>
+        <button class="icon-btn close-btn" id="closeJoinModal" type="button" aria-label="關閉">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="qr-modal-body">
+        <div class="qr-member-banner" style="font-size:13px;color:var(--text-desc);">
+          🍶 年滿 20 歲、對日本酒文化有興趣皆歡迎填表申請入會
+        </div>
+        <div class="qr-stage-white">
+          <div id="joinQrMount"></div>
+        </div>
+        <div class="qr-modal-actions">
+          <button class="btn btn-ghost" id="btnCopyJoinLink" type="button">複製入會連結</button>
+          <a class="btn btn-gold" id="btnOpenJoinLink" href="https://docs.google.com/forms/d/e/1FAIpQLSdHoGU6FoujNDonQ4_nOBZlY8DRsyCZm8pAkA_MzZnGzHS9fg/viewform" target="_blank" rel="noopener noreferrer">前往入會申請表 ↗</a>
         </div>
       </div>
     </div>
@@ -636,7 +680,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="./lib/qrcode.min.js"></script>
-  <script src="./config.js?v=3"></script>
-  <script src="./app.js?v=3"></script>
+  <script src="./config.js?v=4"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>

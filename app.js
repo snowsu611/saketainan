@@ -38,10 +38,13 @@
     deferredInstallPrompt: null,
     adminAuth: null,
     activeAdminTab: "cover",
+    oneTimeQr: null, // { token, url, expiresAt, isDemo }
+    isIssuingQr: false,
   };
 
   const $ = (id) => document.getElementById(id);
   let toastTimer = null;
+  let qrCountdownTimer = null;
 
   function escapeHtml(str) {
     return String(str ?? "")
@@ -127,6 +130,174 @@
       showToast(successMsg || `已複製：${text}`, action, action ? 4200 : 2400);
     } catch {
       showToast("無法自動複製，請手動選取內容");
+    }
+  }
+
+  // --- One-Time 5-Minute Verification QR Code ---
+  function getJoinFormUrl() {
+    return (
+      (CFG.ASSOCIATION_LINKS && CFG.ASSOCIATION_LINKS.checkinForm) ||
+      CFG.DEFAULT_QR_URL ||
+      "https://docs.google.com/forms/d/e/1FAIpQLSdHoGU6FoujNDonQ4_nOBZlY8DRsyCZm8pAkA_MzZnGzHS9fg/viewform"
+    );
+  }
+
+  function buildVerifyPageUrl(token, demoMember = null, expiresAt = 0) {
+    const base = new URL("./verify.html", window.location.href);
+    base.searchParams.set("token", token);
+    if (demoMember) {
+      base.searchParams.set("name", demoMember.name || "");
+      base.searchParams.set("no", demoMember.memberNo || "");
+      base.searchParams.set("lv", demoMember.level || "一般會員");
+      base.searchParams.set("ex", demoMember.expiry || "");
+      base.searchParams.set("exp", String(expiresAt));
+    }
+    return base.toString();
+  }
+
+  function formatMMSS(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = String(Math.floor(s / 60)).padStart(2, "0");
+    const r = String(s % 60).padStart(2, "0");
+    return `${m}:${r}`;
+  }
+
+  function isOneTimeQrExpired() {
+    return !state.oneTimeQr || Date.now() >= state.oneTimeQr.expiresAt;
+  }
+
+  function updateQrCountdownUI() {
+    const barText = $("qrTimerText");
+    const modalPill = $("qrModalTimerPill");
+    const expiredOverlay = $("cardQrExpiredOverlay");
+    const verifyLink = $("btnOpenVerifyLink");
+
+    if (!state.oneTimeQr) {
+      if (barText) {
+        barText.textContent = "⏱ 一次性核銷 QR・產生中...";
+        barText.className = "qr-timer-text";
+      }
+      if (expiredOverlay) expiredOverlay.classList.add("hidden");
+      return;
+    }
+
+    const left = Math.max(0, Math.floor((state.oneTimeQr.expiresAt - Date.now()) / 1000));
+    if (verifyLink && state.oneTimeQr.url) {
+      verifyLink.href = state.oneTimeQr.url;
+    }
+
+    if (left <= 0) {
+      clearInterval(qrCountdownTimer);
+      if (barText) {
+        barText.textContent = "⏱ QR Code 已逾時，請重新產生";
+        barText.className = "qr-timer-text expired";
+      }
+      if (modalPill) {
+        modalPill.textContent = "⏱ 此 QR Code 已逾時，請重新產生";
+        modalPill.classList.add("expired");
+      }
+      if (expiredOverlay) expiredOverlay.classList.remove("hidden");
+      return;
+    }
+
+    const timeStr = formatMMSS(left);
+    if (barText) {
+      barText.textContent = `⏱ 一次性核銷 QR・剩餘 ${timeStr}`;
+      barText.className = left <= 60 ? "qr-timer-text warning" : "qr-timer-text";
+    }
+    if (modalPill) {
+      modalPill.textContent = `⏱ 有效倒數 ${timeStr}`;
+      modalPill.classList.remove("expired");
+    }
+    if (expiredOverlay) expiredOverlay.classList.add("hidden");
+  }
+
+  function startQrCountdown() {
+    clearInterval(qrCountdownTimer);
+    updateQrCountdownUI();
+    qrCountdownTimer = setInterval(updateQrCountdownUI, 1000);
+  }
+
+  function generateFallbackDemoToken() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let code = "";
+    for (let i = 0; i < 6; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return `DEMO-${code}`;
+  }
+
+  async function requestOneTimeQr(forceNew = false, notify = false) {
+    if (!state.member) return;
+    if (!forceNew && state.oneTimeQr && Date.now() < state.oneTimeQr.expiresAt - 15000) {
+      renderQrInto($("cardQrMount"), state.oneTimeQr.url, 220);
+      if (!$("qrModal").classList.contains("hidden")) {
+        renderQrInto($("modalQrMount"), state.oneTimeQr.url, 236);
+      }
+      startQrCountdown();
+      return;
+    }
+
+    if (state.isIssuingQr) return;
+    state.isIssuingQr = true;
+
+    const m = state.member;
+    const barText = $("qrTimerText");
+    if (barText) {
+      barText.textContent = "⏱ 正在產生新的一次性 QR...";
+      barText.className = "qr-timer-text";
+    }
+
+    let issued = null;
+    if (hasLiveGasApi() && navigator.onLine) {
+      try {
+        const sep = CFG.GAS_API_URL.includes("?") ? "&" : "?";
+        const url = `${CFG.GAS_API_URL}${sep}action=issue_qr&name=${encodeURIComponent(
+          m.name || ""
+        )}&phoneTail=${encodeURIComponent(m.phoneTail || "")}&memberNo=${encodeURIComponent(
+          m.memberNo || ""
+        )}&t=${Date.now()}`;
+        const res = await fetch(url, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.success && data.token) {
+            const exp = Number(data.expiresAt) || Date.now() + 300000;
+            issued = {
+              token: data.token,
+              url: buildVerifyPageUrl(data.token),
+              expiresAt: exp,
+              isDemo: false,
+            };
+          }
+        }
+      } catch {
+        // Fallback below if offline or old GAS version not yet updated
+      }
+    }
+
+    if (!issued) {
+      const token = generateFallbackDemoToken();
+      const exp = Date.now() + 300000;
+      issued = {
+        token,
+        url: buildVerifyPageUrl(token, m, exp),
+        expiresAt: exp,
+        isDemo: true,
+      };
+    }
+
+    state.oneTimeQr = issued;
+    state.isIssuingQr = false;
+
+    renderQrInto($("cardQrMount"), issued.url, 220);
+    if (!$("qrModal").classList.contains("hidden")) {
+      renderQrInto($("modalQrMount"), issued.url, 236);
+    }
+    startQrCountdown();
+
+    if (notify) {
+      vibrate(14);
+      showToast("✓ 已產生新的一次性核銷 QR（5 分鐘內有效）");
     }
   }
 
@@ -433,6 +604,8 @@
 
   function clearMemberSession() {
     state.member = null;
+    state.oneTimeQr = null;
+    clearInterval(qrCountdownTimer);
     try {
       localStorage.removeItem(STORAGE_KEYS.MEMBER);
     } catch {
@@ -542,7 +715,7 @@
     $("cardMemberNo").textContent = m.memberNo;
     $("cardMemberExpiry").textContent = m.expiry || "—";
 
-    renderQrInto($("cardQrMount"), m.qrUrl, 220);
+    requestOneTimeQr(false, false);
   }
 
   function renderRecommendationsFull() {
@@ -911,7 +1084,7 @@
 
   // --- Modals ---
   function closeAllModals() {
-    ["qrModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
+    ["qrModal", "joinModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
       const el = $(id);
       if (el) el.classList.add("hidden");
     });
@@ -926,16 +1099,26 @@
     document.body.style.overflow = "hidden";
   }
 
-  function openQrModal() {
+  async function openQrModal() {
     if (!state.member) return;
     const m = state.member;
     $("qrModalLevel").textContent = m.level || "一般會員";
     $("qrModalName").textContent = m.name;
     $("qrModalNo").textContent = `NO.${m.memberNo}`;
-    const link = m.qrUrl || CFG.DEFAULT_QR_URL;
-    $("btnOpenQrLink").href = link;
     openModal("qrModal");
-    renderQrInto($("modalQrMount"), link, 236);
+    if (isOneTimeQrExpired()) {
+      await requestOneTimeQr(true, false);
+    } else {
+      renderQrInto($("modalQrMount"), state.oneTimeQr.url, 236);
+      updateQrCountdownUI();
+    }
+  }
+
+  function openJoinModal() {
+    const joinUrl = getJoinFormUrl();
+    $("btnOpenJoinLink").href = joinUrl;
+    openModal("joinModal");
+    renderQrInto($("joinQrMount"), joinUrl, 236);
   }
 
   function setFeedbackType(type) {
@@ -1139,12 +1322,17 @@
     }
 
     // Member card quick actions
-    $("btnZoomQrFromCard").addEventListener("click", openQrModal);
-    $("btnOpenQrModal").addEventListener("click", openQrModal);
-    $("btnCopyMemberNo").addEventListener("click", () => {
-      if (!state.member) return;
-      copyText(state.member.memberNo, `已複製會員編號：${state.member.memberNo}`);
+    $("btnZoomQrFromCard").addEventListener("click", () => {
+      if (isOneTimeQrExpired()) {
+        requestOneTimeQr(true, true);
+      } else {
+        openQrModal();
+      }
     });
+    $("btnOpenQrModal").addEventListener("click", openQrModal);
+    $("btnOpenJoinModal").addEventListener("click", openJoinModal);
+    $("btnRegenerateQr").addEventListener("click", () => requestOneTimeQr(true, true));
+    $("btnModalRegenerateQr").addEventListener("click", () => requestOneTimeQr(true, true));
     $("cardMemberNoRow").addEventListener("click", () => {
       if (!state.member) return;
       copyText(state.member.memberNo, `已複製會員編號：${state.member.memberNo}`);
@@ -1733,13 +1921,17 @@
     $("aboutFeedbackBtn").addEventListener("click", () => openFeedbackModal("推薦特約商店"));
 
     $("closeQrModal").addEventListener("click", closeAllModals);
+    $("closeJoinModal").addEventListener("click", closeAllModals);
     $("closeSakeTreatModal").addEventListener("click", closeAllModals);
     $("closeFeedbackModal").addEventListener("click", closeAllModals);
     $("btnCancelFeedback").addEventListener("click", closeAllModals);
 
-    $("btnCopyQrLink").addEventListener("click", () => {
-      const link = (state.member && state.member.qrUrl) || CFG.DEFAULT_QR_URL;
-      copyText(link, "已複製 QR Code 連結");
+    $("btnCopyJoinLink").addEventListener("click", () => {
+      const link = getJoinFormUrl();
+      copyText(link, "已複製入會申請表連結", {
+        label: "前往申請表 ↗",
+        href: link,
+      });
     });
 
     $("btnSendVirtualSake").addEventListener("click", () => {
@@ -1815,7 +2007,7 @@
       }
     });
 
-    ["qrModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
+    ["qrModal", "joinModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
       const el = $(id);
       if (el) {
         el.addEventListener("click", (e) => {
@@ -1842,9 +2034,6 @@
       }
       if (CFG.ASSOCIATION_LINKS.apply) {
         $("aboutApplyLink").href = CFG.ASSOCIATION_LINKS.apply;
-      }
-      if (CFG.ASSOCIATION_LINKS.checkinForm) {
-        $("aboutCheckinLink").href = CFG.ASSOCIATION_LINKS.checkinForm;
       }
     }
 

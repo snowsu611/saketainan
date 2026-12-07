@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#14161b" />
+  <title>會員報到與核銷驗證｜台灣清酒協會</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
+  <style>
+    .verify-shell {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100vh;
+      padding: max(28px, env(safe-area-inset-top)) 18px max(40px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+    }
+    .verify-brand {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+    .verify-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 24px;
+      padding: 28px 24px;
+      box-shadow: var(--shadow-modal);
+      text-align: center;
+    }
+    .verify-icon {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 14px;
+      border-radius: 20px;
+      display: grid;
+      place-items: center;
+      font-size: 32px;
+      font-weight: 800;
+    }
+    .verify-icon.checking {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .verify-icon.valid {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--border-strong);
+    }
+    .verify-icon.success {
+      background: rgba(16, 185, 129, 0.18);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+    .verify-icon.error {
+      background: rgba(244, 63, 94, 0.16);
+      color: #fb7185;
+      border: 1px solid rgba(244, 63, 94, 0.4);
+    }
+    .verify-title {
+      margin: 0 0 6px;
+      font-family: "Noto Serif TC", serif;
+      font-size: 22px;
+      font-weight: 800;
+    }
+    .verify-sub {
+      margin: 0 0 18px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+    .verify-member-box {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 16px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: center;
+    }
+    .verify-member-name {
+      font-family: "Noto Serif TC", serif;
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      color: var(--accent);
+    }
+    .verify-member-meta {
+      font-size: 13.5px;
+      color: var(--text-desc);
+    }
+    .verify-countdown {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--accent);
+      font-weight: 700;
+      margin-top: 4px;
+    }
+    .verify-form-wrap {
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .verify-log-detail {
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      border-radius: 14px;
+      padding: 14px;
+      font-size: 13px;
+      color: var(--text-desc);
+      line-height: 1.7;
+      margin-bottom: 16px;
+      text-align: left;
+    }
+    .verify-back-row {
+      margin-top: 10px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="verify-shell">
+    <div class="verify-brand">
+      <div class="app-logo" aria-hidden="true">
+        <img src="./assets/logo.png" alt="" width="34" height="34" />
+      </div>
+      <div>
+        <div class="app-title" style="font-size:19px;">台灣清酒協會</div>
+        <div class="app-subtitle" style="font-size:12px;">會員一次性 QR 核銷驗證</div>
+      </div>
+    </div>
+
+    <div class="verify-card" id="verifyCard">
+      <!-- State: Checking -->
+      <div id="stateChecking">
+        <div class="verify-icon checking">⏳</div>
+        <h1 class="verify-title">正在驗證會員 QR Code...</h1>
+        <p class="verify-sub">請稍候，正在與協會系統核對有效期限與使用狀態</p>
+      </div>
+
+      <!-- State: Valid (Waiting for 1-click Confirmation) -->
+      <div id="stateValid" class="hidden">
+        <div class="verify-icon valid">🍶</div>
+        <h1 class="verify-title">有效會員憑證</h1>
+        <p class="verify-sub">請確認以下會員資訊後，點擊下方按鈕完成本次核銷／報到</p>
+
+        <div class="verify-member-box">
+          <span class="cat-tag" id="vLevel">一般會員</span>
+          <div class="verify-member-name" id="vName">—</div>
+          <div class="verify-member-meta mono" id="vNo">NO.—</div>
+          <div class="verify-member-meta" id="vExpiry">有效日期：—</div>
+          <div class="verify-countdown" id="vCountdown">有效倒數 05:00</div>
+        </div>
+
+        <div class="verify-form-wrap">
+          <label class="field">
+            <span>核銷店家／活動名稱（選填，本機自動記住）</span>
+            <input type="text" id="vShopInput" placeholder="例如：台北國際酒展、光‧咖啡10號店" maxlength="50" />
+          </label>
+          <button class="btn btn-gold btn-full" id="btnConfirmRedeem" type="button">
+            ✓ 確認核銷／報到
+          </button>
+        </div>
+      </div>
+
+      <!-- State: Redeemed Success -->
+      <div id="stateSuccess" class="hidden">
+        <div class="verify-icon success">✓</div>
+        <h1 class="verify-title" style="color:#6ee7b7;">核銷／報到成功！</h1>
+        <p class="verify-sub">已登記至協會驗證紀錄，此一次性 QR Code 立即作廢</p>
+
+        <div class="verify-log-detail" id="vSuccessDetail"></div>
+      </div>
+
+      <!-- State: Invalid / Used / Expired -->
+      <div id="stateError" class="hidden">
+        <div class="verify-icon error">✕</div>
+        <h1 class="verify-title" style="color:#fda4af;" id="vErrorTitle">驗證未通過</h1>
+        <p class="verify-sub" id="vErrorDesc">此 QR Code 已使用或已逾時失效，請會員重新產生</p>
+        <div class="verify-log-detail hidden" id="vUsedMeta" style="background:rgba(244,63,94,0.08);border-color:rgba(244,63,94,0.28);"></div>
+      </div>
+
+      <div class="verify-back-row">
+        <a class="btn btn-ghost btn-sm" href="./index.html">返回電子會員卡首頁</a>
+      </div>
+    </div>
+
+    <footer class="app-footer" style="margin-top:6px;">
+      <div class="footer-credit-row">
+        <span class="footer-author">Designed by <strong>TaiwanSakeAssociation 2026</strong></span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="./config.js?v=4"></script>
+  <script>
+    (() => {
+      "use strict";
+      const CFG = window.SAKE_CONFIG || {};
+      const SHOP_KEY = "saketainan_verify_shop_name_v1";
+      const DEMO_USED_KEY = "saketainan_demo_qr_used_v1";
+      const $ = (id) => document.getElementById(id);
+
+      const params = new URLSearchParams(window.location.search);
+      const token = (params.get("token") || "").trim().toUpperCase();
+      let countdownTimer = null;
+
+      function showState(id) {
+        ["stateChecking", "stateValid", "stateSuccess", "stateError"].forEach((s) => {
+          $(s).classList.toggle("hidden", s !== id);
+        });
+      }
+
+      function formatMMSS(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const m = String(Math.floor(s / 60)).padStart(2, "0");
+        const r = String(s % 60).padStart(2, "0");
+        return `${m}:${r}`;
+      }
+
+      function startCountdown(expiresAtMs) {
+        clearInterval(countdownTimer);
+        const tick = () => {
+          const left = Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
+          $("vCountdown").textContent = left > 0 ? `有效倒數 ${formatMMSS(left)}` : "已超過 5 分鐘效期";
+          if (left <= 0) {
+            clearInterval(countdownTimer);
+            showError("QR Code 已逾時失效", "超過 5 分鐘效期，請會員點選「重新產生 QR」再掃描。");
+          }
+        };
+        tick();
+        countdownTimer = setInterval(tick, 1000);
+      }
+
+      function showError(title, desc, usedMetaHtml = "") {
+        clearInterval(countdownTimer);
+        $("vErrorTitle").textContent = title;
+        $("vErrorDesc").textContent = desc;
+        const box = $("vUsedMeta");
+        if (usedMetaHtml) {
+          box.innerHTML = usedMetaHtml;
+          box.classList.remove("hidden");
+        } else {
+          box.classList.add("hidden");
+        }
+        showState("stateError");
+      }
+
+      function showSuccess(data) {
+        clearInterval(countdownTimer);
+        const m = data.member || {};
+        $("vSuccessDetail").innerHTML = `
+          <div><strong>會員姓名：</strong>${m.name || "—"}（${m.level || "一般會員"}）</div>
+          <div><strong>會員編號：</strong>${m.memberNo || "—"}</div>
+          <div><strong>核銷地點：</strong>${data.shopName || "現場核銷"}</div>
+          <div><strong>核銷時間：</strong>${data.usedAt || new Date().toLocaleString("zh-TW")}</div>
+        `;
+        showState("stateSuccess");
+      }
+
+      function renderValidMember(data) {
+        const m = data.member || {};
+        $("vLevel").textContent = m.level || "一般會員";
+        $("vName").textContent = m.name || "—";
+        $("vNo").textContent = `NO.${m.memberNo || "—"}`;
+        $("vExpiry").textContent = `有效日期：${m.expiry || "—"}`;
+
+        try {
+          const savedShop = localStorage.getItem(SHOP_KEY) || "";
+          if (savedShop) $("vShopInput").value = savedShop;
+        } catch {}
+
+        showState("stateValid");
+        if (data.expiresAt) {
+          startCountdown(Number(data.expiresAt));
+        }
+      }
+
+      function isDemoToken() {
+        return token.startsWith("DEMO-");
+      }
+
+      function readDemoStore() {
+        try {
+          return JSON.parse(localStorage.getItem(DEMO_USED_KEY) || "{}");
+        } catch {
+          return {};
+        }
+      }
+
+      function writeDemoStore(obj) {
+        try {
+          localStorage.setItem(DEMO_USED_KEY, JSON.stringify(obj));
+        } catch {}
+      }
+
+      async function checkToken() {
+        if (!token) {
+          showError("尚未掃描 QR Code", "請使用手機相機掃描會員電子卡上的一次性 QR Code 開啟此核銷頁面。");
+          return;
+        }
+
+        if (isDemoToken()) {
+          const store = readDemoStore();
+          const info = store[token];
+          if (info && info.used) {
+            showError(
+              "此 QR Code 已使用過",
+              "一次性 QR Code 僅能核銷一次，請會員點擊「重新產生」取得新碼。",
+              `<div><strong>原核銷時間：</strong>${info.usedAt}</div><div><strong>原核銷地點：</strong>${info.shopName}</div>`
+            );
+            return;
+          }
+          const exp = Number(params.get("exp") || (Date.now() + 300000));
+          if (Date.now() > exp) {
+            showError("QR Code 已逾時失效", "此預覽 QR Code 已超過 5 分鐘效期，請會員重新產生。");
+            return;
+          }
+          renderValidMember({
+            expiresAt: exp,
+            member: {
+              name: params.get("name") || "蘇富聖",
+              memberNo: params.get("no") || "SK0000026",
+              level: params.get("lv") || "一般會員",
+              expiry: params.get("ex") || "2027/12/31",
+            },
+          });
+          return;
+        }
+
+        const api = (CFG.GAS_API_URL || "").trim();
+        if (!api) {
+          showError("尚未設定系統 API", "請先於 config.js 填入協會 GAS_API_URL。");
+          return;
+        }
+
+        try {
+          const sep = api.includes("?") ? "&" : "?";
+          const res = await fetch(`${api}${sep}action=check_qr&token=${encodeURIComponent(token)}&t=${Date.now()}`, {
+            cache: "no-store",
+          });
+          const data = await res.json();
+          if (data && data.success && data.status === "valid") {
+            renderValidMember(data);
+          } else if (data && data.status === "used") {
+            showError(
+              "此 QR Code 已核銷使用過",
+              data.message || "無法重複使用，請會員重新產生一次性 QR。",
+              `<div><strong>會員：</strong>${(data.member && data.member.name) || "—"}（${(data.member && data.member.memberNo) || "—"}）</div>
+               <div><strong>核銷地點：</strong>${data.shopName || "現場核銷"}</div>
+               <div><strong>核銷時間：</strong>${data.usedAt || "—"}</div>`
+            );
+          } else {
+            showError("QR Code 無效或已逾時", (data && data.message) || "請會員重新產生一次性 QR Code。");
+          }
+        } catch {
+          showError("連線驗證失敗", "請確認手機網路正常，或確認後端 Apps Script 已更新至最新版。");
+        }
+      }
+
+      $("btnConfirmRedeem").addEventListener("click", async () => {
+        const shopName = $("vShopInput").value.trim() || "現場核銷";
+        try {
+          if ($("vShopInput").value.trim()) {
+            localStorage.setItem(SHOP_KEY, $("vShopInput").value.trim());
+          }
+        } catch {}
+
+        const btn = $("btnConfirmRedeem");
+        btn.disabled = true;
+        btn.textContent = "核銷處理中...";
+
+        if (isDemoToken()) {
+          const store = readDemoStore();
+          const usedAt = new Date().toLocaleString("zh-TW");
+          store[token] = { used: true, usedAt, shopName };
+          writeDemoStore(store);
+          showSuccess({
+            usedAt,
+            shopName,
+            member: {
+              name: $("vName").textContent,
+              memberNo: $("vNo").textContent.replace(/^NO\./, ""),
+              level: $("vLevel").textContent,
+            },
+          });
+          return;
+        }
+
+        try {
+          const api = (CFG.GAS_API_URL || "").trim();
+          const sep = api.includes("?") ? "&" : "?";
+          const url = `${api}${sep}action=redeem_qr&token=${encodeURIComponent(token)}&shopName=${encodeURIComponent(shopName)}&t=${Date.now()}`;
+          const res = await fetch(url, { cache: "no-store" });
+          const data = await res.json();
+          if (data && data.success && data.status === "redeemed") {
+            showSuccess(data);
+          } else if (data && data.status === "used") {
+            showError(
+              "此 QR Code 已被使用",
+              data.message || "無法重複核銷",
+              `<div><strong>核銷地點：</strong>${data.shopName || "現場核銷"}</div><div><strong>核銷時間：</strong>${data.usedAt || "—"}</div>`
+            );
+          } else {
+            showError("核銷失敗", (data && data.message) || "此 QR Code 已失效，請會員重新產生。");
+          }
+        } catch {
+          btn.disabled = false;
+          btn.textContent = "✓ 確認核銷／報到";
+          alert("網路連線異常，請再點一次確認核銷");
+        }
+      });
+
+      checkToken();
+    })();
+  </script>
+</body>
+</html>

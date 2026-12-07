@@ -608,6 +608,88 @@ html, body {
   display: block;
 }
 
+.qr-expired-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 16, 20, 0.86);
+  color: var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-weight: 700;
+  font-size: 13px;
+  border-radius: 4px;
+}
+
+.qr-expired-overlay small {
+  font-size: 11px;
+  color: var(--text-desc);
+  font-weight: 500;
+}
+
+.qr-timer-bar {
+  width: 100%;
+  max-width: 372px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.qr-timer-text {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.qr-timer-text.warning {
+  color: #fbbf24;
+}
+
+.qr-timer-text.expired {
+  color: var(--danger-text);
+}
+
+.qr-refresh-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.qr-refresh-chip:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.qr-modal-timer-pill {
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.qr-modal-timer-pill.expired {
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
 .card-quick-actions {
   width: 100%;
   max-width: 372px;

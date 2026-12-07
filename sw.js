@@ -1,10 +1,11 @@
-const CACHE_VERSION = "saketainan-pwa-v3";
+const CACHE_VERSION = "saketainan-pwa-v4";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=3",
-  "./config.js?v=3",
-  "./app.js?v=3",
+  "./verify.html",
+  "./styles.css?v=4",
+  "./config.js?v=4",
+  "./app.js?v=4",
   "./manifest.webmanifest",
   "./lib/qrcode.min.js",
   "./assets/card-bg.webp",

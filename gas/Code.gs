@@ -1,5 +1,5 @@
 /**
- * 台灣清酒協會 電子會員卡｜Google Apps Script 後端 API（雙試算表完整串接版）
+ * 台灣清酒協會 電子會員卡｜Google Apps Script 後端 API（雙試算表＋一次性 QR 核銷完整版）
  *
  * 1. 公告試算表 (1IyzY2G5clvdfVh81eU9TkyZ0C0rif3WtIbNHNXxTvrk)
  *    - 「最新公告」：時間 | 公告標題 | 公告內容
@@ -10,12 +10,11 @@
  * 2. 會員名冊試算表 (1yQ5ymnFYzlg85tFK-aTEY6wMoFrnGVA5EUCyffiMMJE)
  *    - 「會員資料」：會員編號 | 姓名 | 等級 | 到期日 | 狀態 | 信箱 | 電話
  *    - 「特約商店」：店家名稱 | 優惠內容 | 電話 | 地區 | 地址
+ *    - 「驗證紀錄（未來用）」：時間 | 會員編號 | 店家 | 結果
  *
- * 部署方式：
- * 1. 在 Google Apps Script 貼上本程式碼並存檔。
- * 2. 點右上角「部署」→「新增部署作業」→ 類型選「網頁應用程式」→ 執行身分「我」→ 存取權限「所有人」→ 部署。
- * 3. 初次授權請允許存取 Google 試算表與 Google 雲端硬碟（供後台直接上傳名片封面與本月推薦酒款照片）。
- * 4. 複製產生的 https://script.google.com/macros/s/.../exec 網址貼到前端 config.js 的 GAS_API_URL！
+ * 部署／更新方式：
+ * - 初次部署：「部署」→「新增部署作業」→ 網頁應用程式 → 執行身分「我」→ 存取權限「所有人」。
+ * - 之後更新：「部署」→「管理部署作業」→ 點鉛筆 → 版本選「建立新版本」→「部署」（網址不變，不用改 config.js）。
  */
 
 const CONFIG = {
@@ -26,10 +25,14 @@ const CONFIG = {
   FEEDBACK_SHEET_NAME: "問題回報",
   SETTINGS_SHEET_NAME: "系統設定",
 
-  // 會員名冊／特約商店 試算表 ID
+  // 會員名冊／特約商店／驗證紀錄 試算表 ID
   MEMBERS_SPREADSHEET_ID: "1yQ5ymnFYzlg85tFK-aTEY6wMoFrnGVA5EUCyffiMMJE",
   MEMBERS_SHEET_NAME: "會員資料",
   SHOPS_SHEET_NAME: "特約商店",
+  VERIFY_LOG_SHEET_NAME: "驗證紀錄（未來用）",
+
+  // 一次性 QR Code 有效秒數（5 分鐘 = 300 秒）
+  QR_TTL_SECONDS: 300,
 
   // 後台管理員帳號密碼（與前端「協會資訊 → 管理介面登入」對應）
   ADMIN_USERNAME: "admin",
@@ -39,8 +42,8 @@ const CONFIG = {
   COVER_DRIVE_FOLDER_NAME: "台灣清酒協會_會員卡封面",
   REC_DRIVE_FOLDER_NAME: "台灣清酒協會_本月推薦酒款",
 
-  // 預設會員卡 QR Code 網址
-  DEFAULT_QR_URL:
+  // 協會個人入會申請表網址
+  JOIN_FORM_URL:
     "https://docs.google.com/forms/d/e/1FAIpQLSdHoGU6FoujNDonQ4_nOBZlY8DRsyCZm8pAkA_MzZnGzHS9fg/viewform",
 };
 
@@ -62,8 +65,11 @@ function verifyAdmin(body) {
 
 /**
  * GET API:
- * - ?action=public                          -> 取得本月推薦、最新公告、特約商店、名片封面
- * - ?action=login&name=蘇富聖&phoneTail=2171 -> 驗證會員名冊並回傳電子會員卡資料
+ * - ?action=public                                          -> 本月推薦、最新公告、特約商店、名片封面
+ * - ?action=login&name=蘇富聖&phoneTail=2171                 -> 驗證會員名冊並回傳會員資料
+ * - ?action=issue_qr&name=蘇富聖&phoneTail=2171&memberNo=... -> 簽發 5 分鐘一次性核銷 QR Token
+ * - ?action=check_qr&token=TSA-XXXXXXXX                     -> 掃碼查驗 Token 狀態（不消耗）
+ * - ?action=redeem_qr&token=TSA-XXXXXXXX&shopName=...       -> 確認核銷（立即作廢並寫入驗證紀錄）
  */
 function doGet(e) {
   const params = (e && e.parameter) || {};
@@ -72,6 +78,15 @@ function doGet(e) {
   try {
     if (action === "login") {
       return handleMemberLogin(params.name || "", params.phoneTail || "");
+    }
+    if (action === "issue_qr") {
+      return handleIssueQr(params.name || "", params.phoneTail || "", params.memberNo || "");
+    }
+    if (action === "check_qr") {
+      return handleCheckQr(params.token || "");
+    }
+    if (action === "redeem_qr") {
+      return handleRedeemQr(params.token || "", params.shopName || "");
     }
     return handlePublicData();
   } catch (err) {
@@ -85,6 +100,7 @@ function doGet(e) {
 /**
  * POST API:
  * - action="feedback"          -> 寫入公告試算表「問題回報」分頁
+ * - action="redeem_qr"         -> 確認核銷一次性 QR（亦支援 GET）
  * - action="admin_verify"      -> 驗證管理員帳密
  * - action="admin_update_cover"-> 上傳更新名片封面
  * - action="admin_add_rec"     -> 新增酒款至公告試算表「本月推薦」分頁
@@ -105,6 +121,10 @@ function doPost(e) {
 
     if (action === "feedback") {
       return handleFeedback(body);
+    }
+
+    if (action === "redeem_qr") {
+      return handleRedeemQr(body.token || "", body.shopName || "");
     }
 
     if (action === "admin_verify") {
@@ -133,6 +153,282 @@ function doPost(e) {
   } catch (err) {
     return jsonResponse({ success: false, message: "操作失敗：" + err.message });
   }
+}
+
+/* =========================================================
+   One-Time QR Token System (5-Minute TTL, Single-Use, Sheet Log)
+   ========================================================= */
+function generateRandomToken() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 8; i++) {
+    code += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return "TSA-" + code;
+}
+
+function qrCacheKey(token) {
+  return "qr_token_" + String(token || "").trim().toUpperCase();
+}
+
+function findActiveMember(name, phoneTail, memberNo) {
+  const cleanName = String(name || "").trim();
+  const cleanTail = String(phoneTail || "").trim().replace(/\D/g, "").slice(-4);
+  const cleanNo = String(memberNo || "").trim();
+
+  const ss = SpreadsheetApp.openById(CONFIG.MEMBERS_SPREADSHEET_ID);
+  const sheet = ss.getSheetByName(CONFIG.MEMBERS_SHEET_NAME);
+  if (!sheet) throw new Error("找不到工作表：" + CONFIG.MEMBERS_SHEET_NAME);
+
+  const values = sheet.getDataRange().getDisplayValues();
+  if (values.length < 2) return null;
+
+  const headers = values[0].map((h) => String(h).trim());
+  const idxNo = findCol(headers, ["會員編號", "編號"], 0);
+  const idxName = findCol(headers, ["姓名", "會員姓名"], 1);
+  const idxLevel = findCol(headers, ["等級", "會員等級"], 2);
+  const idxExpiry = findCol(headers, ["到期日", "有效日期", "效期"], 3);
+  const idxStatus = findCol(headers, ["狀態", "會籍狀態"], 4);
+  const idxPhone = findCol(headers, ["電話", "手機", "聯絡電話"], 6);
+
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const rowNo = String(row[idxNo] || "").trim();
+    const rowName = String(row[idxName] || "").trim();
+    const rowPhoneDigits = String(row[idxPhone] || "").replace(/\D/g, "");
+    const rowTail = rowPhoneDigits.slice(-4);
+
+    const matchedByCreds = cleanName && cleanTail.length === 4 && rowName === cleanName && rowTail === cleanTail;
+    const matchedByNoAndName = cleanNo && cleanName && rowNo === cleanNo && rowName === cleanName;
+
+    if (matchedByCreds || matchedByNoAndName) {
+      const status = String(row[idxStatus] || "").trim();
+      return {
+        memberNo: rowNo,
+        name: rowName,
+        level: String(row[idxLevel] || "一般會員").trim(),
+        expiry: String(row[idxExpiry] || "").trim(),
+        status: status || "有效",
+        suspended: Boolean(status && status.indexOf("停權") !== -1),
+      };
+    }
+  }
+  return null;
+}
+
+function handleIssueQr(name, phoneTail, memberNo) {
+  const member = findActiveMember(name, phoneTail, memberNo);
+  if (!member) {
+    return jsonResponse({
+      success: false,
+      message: "無法核對會員身分，請重新登入會員卡",
+    });
+  }
+  if (member.suspended) {
+    return jsonResponse({
+      success: false,
+      message: "此會員資格目前為「停權」狀態，無法產生核銷 QR",
+    });
+  }
+
+  const cache = CacheService.getScriptCache();
+  let token = generateRandomToken();
+  for (let tries = 0; tries < 5 && cache.get(qrCacheKey(token)); tries++) {
+    token = generateRandomToken();
+  }
+
+  const nowMs = Date.now();
+  const ttl = CONFIG.QR_TTL_SECONDS;
+  const expiresAt = nowMs + ttl * 1000;
+
+  const record = {
+    token,
+    memberNo: member.memberNo,
+    name: member.name,
+    level: member.level,
+    expiry: member.expiry,
+    createdAt: nowTaipei(),
+    expiresAt,
+    used: false,
+    usedAt: "",
+    shopName: "",
+  };
+
+  cache.put(qrCacheKey(token), JSON.stringify(record), ttl);
+
+  return jsonResponse({
+    success: true,
+    token,
+    expiresAt,
+    ttlSeconds: ttl,
+    member: {
+      memberNo: member.memberNo,
+      name: member.name,
+      level: member.level,
+      expiry: member.expiry,
+    },
+  });
+}
+
+function handleCheckQr(token) {
+  const cleanToken = String(token || "").trim().toUpperCase();
+  if (!cleanToken) {
+    return jsonResponse({
+      success: false,
+      status: "invalid",
+      message: "缺少驗證代碼，請掃描會員卡上的一次性 QR Code",
+    });
+  }
+
+  const cache = CacheService.getScriptCache();
+  const raw = cache.get(qrCacheKey(cleanToken));
+  if (!raw) {
+    return jsonResponse({
+      success: false,
+      status: "expired",
+      message: "此 QR Code 已逾時失效或不存在，請會員點擊「重新產生」",
+    });
+  }
+
+  const record = JSON.parse(raw);
+  if (record.used) {
+    return jsonResponse({
+      success: false,
+      status: "used",
+      message: "此 QR Code 已經核銷使用過，無法重複使用",
+      usedAt: record.usedAt,
+      shopName: record.shopName,
+      member: {
+        memberNo: record.memberNo,
+        name: record.name,
+        level: record.level,
+        expiry: record.expiry,
+      },
+    });
+  }
+
+  const remainingSeconds = Math.max(0, Math.floor((record.expiresAt - Date.now()) / 1000));
+  if (remainingSeconds <= 0) {
+    return jsonResponse({
+      success: false,
+      status: "expired",
+      message: "此 QR Code 已超過 5 分鐘效期，請會員點擊「重新產生」",
+    });
+  }
+
+  return jsonResponse({
+    success: true,
+    status: "valid",
+    token: record.token,
+    expiresAt: record.expiresAt,
+    remainingSeconds,
+    member: {
+      memberNo: record.memberNo,
+      name: record.name,
+      level: record.level,
+      expiry: record.expiry,
+    },
+  });
+}
+
+function handleRedeemQr(token, shopName) {
+  const cleanToken = String(token || "").trim().toUpperCase();
+  const cleanShop = String(shopName || "").trim() || "現場核銷";
+
+  if (!cleanToken) {
+    return jsonResponse({
+      success: false,
+      status: "invalid",
+      message: "無效的驗證代碼",
+    });
+  }
+
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(5000);
+  } catch (err) {
+    return jsonResponse({
+      success: false,
+      status: "busy",
+      message: "系統忙碌中，請再點一次確認核銷",
+    });
+  }
+
+  try {
+    const cache = CacheService.getScriptCache();
+    const key = qrCacheKey(cleanToken);
+    const raw = cache.get(key);
+
+    if (!raw) {
+      return jsonResponse({
+        success: false,
+        status: "expired",
+        message: "此 QR Code 已逾時失效，請會員點擊「重新產生」",
+      });
+    }
+
+    const record = JSON.parse(raw);
+    if (record.used) {
+      return jsonResponse({
+        success: false,
+        status: "used",
+        message: "此 QR Code 已經核銷使用過，無法重複使用",
+        usedAt: record.usedAt,
+        shopName: record.shopName,
+        member: {
+          memberNo: record.memberNo,
+          name: record.name,
+          level: record.level,
+          expiry: record.expiry,
+        },
+      });
+    }
+
+    if (Date.now() > record.expiresAt) {
+      return jsonResponse({
+        success: false,
+        status: "expired",
+        message: "此 QR Code 已超過 5 分鐘效期，請會員重新產生",
+      });
+    }
+
+    const usedAt = nowTaipei();
+    record.used = true;
+    record.usedAt = usedAt;
+    record.shopName = cleanShop;
+    // Keep used state in cache for 15 minutes so replay scans clearly report "already used"
+    cache.put(key, JSON.stringify(record), 900);
+
+    // Write verification log to 會員名冊試算表 -> 「驗證紀錄（未來用）」
+    appendVerifyLog(usedAt, record.memberNo, cleanShop, "通過");
+
+    return jsonResponse({
+      success: true,
+      status: "redeemed",
+      usedAt,
+      shopName: cleanShop,
+      member: {
+        memberNo: record.memberNo,
+        name: record.name,
+        level: record.level,
+        expiry: record.expiry,
+      },
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function appendVerifyLog(timeStr, memberNo, shopName, result) {
+  const ss = SpreadsheetApp.openById(CONFIG.MEMBERS_SPREADSHEET_ID);
+  let sheet = ss.getSheetByName(CONFIG.VERIFY_LOG_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG.VERIFY_LOG_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["時間", "會員編號", "店家", "結果"]);
+  }
+  sheet.appendRow([timeStr, memberNo, shopName, result]);
 }
 
 /* =========================================================
@@ -174,7 +470,7 @@ function getOrCreateFolder(folderName) {
 }
 
 /* =========================================================
-   Member Verification (會員名冊試算表 -> 會員資料)
+   Member Login (會員名冊試算表 -> 會員資料)
    ========================================================= */
 function handleMemberLogin(name, phoneTail) {
   const cleanName = String(name).trim();
@@ -187,60 +483,31 @@ function handleMemberLogin(name, phoneTail) {
     });
   }
 
-  const ss = SpreadsheetApp.openById(CONFIG.MEMBERS_SPREADSHEET_ID);
-  const sheet = ss.getSheetByName(CONFIG.MEMBERS_SHEET_NAME);
-  if (!sheet) {
+  const member = findActiveMember(cleanName, cleanTail, "");
+  if (!member) {
     return jsonResponse({
       success: false,
-      message: "找不到工作表：" + CONFIG.MEMBERS_SHEET_NAME,
+      message: "查無此會員資料，請確認姓名與註冊電話末四碼是否正確",
     });
   }
 
-  const values = sheet.getDataRange().getDisplayValues();
-  if (values.length < 2) {
-    return jsonResponse({ success: false, message: "會員名冊目前沒有資料" });
-  }
-
-  const headers = values[0].map((h) => String(h).trim());
-  const idxNo = findCol(headers, ["會員編號", "編號"], 0);
-  const idxName = findCol(headers, ["姓名", "會員姓名"], 1);
-  const idxLevel = findCol(headers, ["等級", "會員等級"], 2);
-  const idxExpiry = findCol(headers, ["到期日", "有效日期", "效期"], 3);
-  const idxStatus = findCol(headers, ["狀態", "會籍狀態"], 4);
-  const idxPhone = findCol(headers, ["電話", "手機", "聯絡電話"], 6);
-
-  for (let i = 1; i < values.length; i++) {
-    const row = values[i];
-    const rowName = String(row[idxName] || "").trim();
-    const rowPhoneDigits = String(row[idxPhone] || "").replace(/\D/g, "");
-    const rowTail = rowPhoneDigits.slice(-4);
-
-    if (rowName === cleanName && rowTail === cleanTail) {
-      const status = String(row[idxStatus] || "").trim();
-      if (status && status.indexOf("停權") !== -1) {
-        return jsonResponse({
-          success: false,
-          message: "此會員資格目前為「停權」狀態，請聯繫台灣清酒協會辦理續會",
-        });
-      }
-
-      return jsonResponse({
-        success: true,
-        member: {
-          memberNo: String(row[idxNo] || "").trim(),
-          name: rowName,
-          level: String(row[idxLevel] || "一般會員").trim(),
-          expiry: String(row[idxExpiry] || "").trim(),
-          status: status || "有效",
-          qrUrl: CONFIG.DEFAULT_QR_URL,
-        },
-      });
-    }
+  if (member.suspended) {
+    return jsonResponse({
+      success: false,
+      message: "此會員資格目前為「停權」狀態，請聯繫台灣清酒協會辦理續會",
+    });
   }
 
   return jsonResponse({
-    success: false,
-    message: "查無此會員資料，請確認姓名與註冊電話末四碼是否正確",
+    success: true,
+    member: {
+      memberNo: member.memberNo,
+      name: member.name,
+      level: member.level,
+      expiry: member.expiry,
+      status: member.status,
+      qrUrl: CONFIG.JOIN_FORM_URL,
+    },
   });
 }
 
@@ -383,7 +650,6 @@ function handleFeedback(body) {
 
 /* =========================================================
    Admin: Monthly Recommendations CRUD (公告試算表 -> 本月推薦)
-   欄位：圖片網址 | 酒款名稱 | 風味描述 | 推薦人 | 更新時間
    ========================================================= */
 function getOrInitRecSheet() {
   const ss = SpreadsheetApp.openById(CONFIG.NEWS_SPREADSHEET_ID);
