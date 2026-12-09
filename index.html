@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=4" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
@@ -54,6 +54,10 @@
         <button class="tab-pill" data-tab="recommend" type="button" role="tab" aria-selected="false">
           <span>本月推薦</span>
           <span class="tab-badge" id="recTabCount">0</span>
+        </button>
+        <button class="tab-pill" data-tab="notes" type="button" role="tab" aria-selected="false">
+          <span>品酒筆記</span>
+          <span class="tab-badge" id="notesTabCount">0</span>
         </button>
         <button class="tab-pill" data-tab="news" type="button" role="tab" aria-selected="false">
           <span>最新公告</span>
@@ -182,10 +186,24 @@
         <div class="section-head">
           <div>
             <h2>本月推薦</h2>
-            <p class="section-sub">台灣清酒協會每月精選清酒款、品飲風味筆記與推薦人分享</p>
+            <p class="section-sub">台灣清酒協會每月精選清酒款、品飲風味筆記與會員優惠販售資訊</p>
           </div>
         </div>
         <div class="rec-grid" id="recGridFull"></div>
+      </section>
+
+      <!-- Tab 3: Member Tasting Notes (品酒筆記) -->
+      <section class="tab-panel hidden" id="tabNotes" data-panel="notes">
+        <div class="section-head">
+          <div>
+            <h2>品酒筆記</h2>
+            <p class="section-sub">點選任一酒款查看詳細照片與風味筆記，歡迎每位會員分享自己的口袋好酒</p>
+          </div>
+          <button class="btn btn-gold" id="btnOpenAddNoteModal" type="button">
+            <span>＋ 新增品酒筆記</span>
+          </button>
+        </div>
+        <div class="notes-simple-list" id="notesListFull"></div>
       </section>
 
       <!-- Tab 3: Announcements Full View -->
@@ -318,6 +336,7 @@
             <div class="admin-subtabs" id="adminSubtabs" role="tablist">
               <button class="chip active" type="button" data-admin-tab="cover">🖼️ 更新名片封面</button>
               <button class="chip" type="button" data-admin-tab="recommend">🍶 管理本月推薦</button>
+              <button class="chip" type="button" data-admin-tab="notes">📝 管理品酒筆記</button>
               <button class="chip" type="button" data-admin-tab="shops">🏪 管理特約商店</button>
               <button class="chip" type="button" data-admin-tab="news">📢 管理協會公告</button>
             </div>
@@ -405,6 +424,17 @@
                   <textarea id="adminRecFlavor" rows="3" required placeholder="例如：白桃與哈密瓜果香明顯，口感柔順甘甜、尾韻清透，適合微冰純飲或搭配清蒸白身魚..." maxlength="600"></textarea>
                 </label>
 
+                <div class="form-row-2">
+                  <label class="field">
+                    <span>廠商優惠價（選填）</span>
+                    <input type="text" id="adminRecPromoPrice" placeholder="例如：協會會員價 $2,200 / 瓶" maxlength="80" />
+                  </label>
+                  <label class="field">
+                    <span>販售資訊（選填，可貼購買網址）</span>
+                    <input type="text" id="adminRecSalesInfo" placeholder="例如：好酒葉門市購買或填單預購 https://..." maxlength="200" />
+                  </label>
+                </div>
+
                 <div class="admin-form-actions">
                   <button class="btn btn-gold" id="btnSubmitAdminRec" type="submit">＋ 新增本月推薦</button>
                 </div>
@@ -413,6 +443,39 @@
               <div class="admin-list-wrap">
                 <span class="metric-label">現有本月推薦列表（可更新資訊或移除）</span>
                 <div class="admin-manage-list" id="adminRecsList"></div>
+              </div>
+            </div>
+
+            <!-- Admin Subtab 2B: Manage Member Tasting Notes (管理品酒筆記) -->
+            <div class="admin-pane hidden" id="adminPaneNotes" data-admin-pane="notes">
+              <form id="adminNoteForm" class="admin-edit-form hidden">
+                <input type="hidden" id="adminNoteEditId" value="" />
+                <div class="admin-form-title-row">
+                  <h4 id="adminNoteFormTitle">編輯品酒筆記</h4>
+                  <button class="btn-link" id="btnCancelNoteEdit" type="button">取消編輯</button>
+                </div>
+                <div class="form-row-2">
+                  <label class="field">
+                    <span>酒款名稱 <em class="req">*</em></span>
+                    <input type="text" id="adminNoteName" required maxlength="80" />
+                  </label>
+                  <label class="field">
+                    <span>推薦人 <em class="req">*</em></span>
+                    <input type="text" id="adminNoteRecommender" required maxlength="40" />
+                  </label>
+                </div>
+                <label class="field">
+                  <span>風味描述 <em class="req">*</em></span>
+                  <textarea id="adminNoteFlavor" rows="3" required maxlength="800"></textarea>
+                </label>
+                <div class="admin-form-actions">
+                  <button class="btn btn-gold" id="btnSubmitAdminNote" type="submit">儲存筆記修改</button>
+                </div>
+              </form>
+
+              <div class="admin-list-wrap">
+                <span class="metric-label">會員上傳的品酒筆記列表（管理員可編輯或移除）</span>
+                <div class="admin-manage-list" id="adminNotesList"></div>
               </div>
             </div>
 
@@ -676,11 +739,121 @@
     </div>
   </div>
 
+  <!-- Modal 4: Tasting Note Detail View (點選酒款跳出資訊分頁) -->
+  <div class="modal-backdrop hidden" id="noteDetailModal" role="dialog" aria-modal="true" aria-labelledby="noteDetailTitle">
+    <div class="modal-sheet modal-compact">
+      <div class="modal-header">
+        <div class="modal-brand-info">
+          <div class="modal-brand-icon sake-badge-icon" aria-hidden="true">
+            <span style="font-size:20px;line-height:1;">🍶</span>
+          </div>
+          <div>
+            <h2 id="noteDetailTitle">酒款名稱</h2>
+            <p class="modal-sub" id="noteDetailMeta">推薦人：—</p>
+          </div>
+        </div>
+        <button class="icon-btn close-btn" id="closeNoteDetailModal" type="button" aria-label="關閉">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="note-detail-body">
+        <div class="note-detail-media">
+          <img id="noteDetailImg" src="./assets/sake-sample.svg" alt="酒款照片" />
+        </div>
+        <div class="rec-field">
+          <span class="rec-field-label">酒款名稱</span>
+          <h3 class="rec-name" id="noteDetailName">—</h3>
+        </div>
+        <div class="rec-field">
+          <span class="rec-field-label">風味描述</span>
+          <p class="rec-flavor" id="noteDetailFlavor">—</p>
+        </div>
+        <div class="rec-recommender-bar">
+          <span>推薦人</span>
+          <span class="rec-recommender-val" id="noteDetailRecommender">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: Member Add Tasting Note Modal (會員新增品酒筆記) -->
+  <div class="modal-backdrop hidden" id="addNoteModal" role="dialog" aria-modal="true" aria-labelledby="addNoteModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-brand-info">
+          <div class="modal-brand-icon gold-badge-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="20" height="20" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+          </div>
+          <div>
+            <h2 id="addNoteModalTitle">新增品酒筆記</h2>
+            <p class="modal-sub">與台灣清酒協會的酒友分享你的品飲心得</p>
+          </div>
+        </div>
+        <button class="icon-btn close-btn" id="closeAddNoteModal" type="button" aria-label="關閉">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Prompt if member not logged in -->
+      <div id="addNoteLoginPrompt" class="coffee-body hidden">
+        <div class="coffee-note-card">
+          <p class="coffee-lead">此功能開放給台灣清酒協會會員自由分享品酒筆記 🍶</p>
+          <p class="coffee-desc">請先到「電子會員卡」完成會員姓名與電話末四碼登入，即可上傳酒款照片與品飲心得！</p>
+        </div>
+        <button class="btn btn-gold btn-full" id="btnNoteGoLogin" type="button">前往登入電子會員卡</button>
+      </div>
+
+      <!-- Add Note Form (for logged-in members) -->
+      <form class="custom-form" id="addNoteForm" style="overflow-y:auto;">
+        <div class="admin-rec-upload-row">
+          <div class="admin-rec-thumb-wrap">
+            <img id="memberNotePreviewImg" src="./assets/sake-sample.svg" alt="酒款圖片預覽" />
+          </div>
+          <div class="admin-rec-upload-inputs">
+            <div class="field">
+              <span>上傳酒款照片（選填）</span>
+              <label class="upload-dropzone upload-dropzone-sm" for="memberNoteFile">
+                <input type="file" id="memberNoteFile" accept="image/png,image/jpeg,image/webp" />
+                <strong>點擊選擇手機／電腦照片</strong>
+                <small>支援 PNG / JPG / WebP，系統自動最佳化上傳</small>
+              </label>
+            </div>
+            <label class="field">
+              <span>或貼上圖片網址（選填）</span>
+              <input type="url" id="memberNoteImageUrl" placeholder="https://example.com/my-sake.jpg" />
+            </label>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <label class="field">
+            <span>酒款名稱 <em class="req">*</em></span>
+            <input type="text" id="memberNoteName" placeholder="例如：而今 特別純米" required maxlength="80" />
+          </label>
+          <label class="field">
+            <span>推薦人 <em class="req">*</em></span>
+            <input type="text" id="memberNoteRecommender" placeholder="您的姓名或暱稱" required maxlength="40" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>風味描述 <em class="req">*</em></span>
+          <textarea id="memberNoteFlavor" rows="4" required placeholder="例如：開瓶有淡淡白葡萄與青蘋果香氣，酸度明亮微氣泡感，搭串燒或海鮮都非常順口..." maxlength="800"></textarea>
+        </label>
+
+        <div class="form-actions">
+          <button class="btn btn-ghost" id="btnCancelAddNote" type="button">取消</button>
+          <button class="btn btn-gold" id="btnSubmitMemberNote" type="submit">發布品酒筆記</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Floating Copy / Jump Action Toast -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="./lib/qrcode.min.js"></script>
-  <script src="./config.js?v=4"></script>
-  <script src="./app.js?v=4"></script>
+  <script src="./config.js?v=5"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

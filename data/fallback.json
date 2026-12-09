@@ -6,7 +6,19 @@
       "imageUrl": "./assets/sake-sample.svg",
       "name": "本月精選純米大吟釀（範例酒款）",
       "flavor": "開瓶散發白桃與哈密瓜般清爽吟釀果香，入口米旨味圓潤細緻，尾韻乾淨俐落，冰飲搭生魚片或白身魚料理皆相當迷人。（可於「協會資訊 → 管理介面」更換真實酒款照片與說明）",
-      "recommender": "台灣清酒協會"
+      "recommender": "台灣清酒協會",
+      "promoPrice": "協會會員價 $2,200 / 瓶",
+      "salesInfo": "洽協會特約商戶「好酒葉國際有限公司」門市選購"
+    }
+  ],
+  "tastingNotes": [
+    {
+      "id": "note-1",
+      "imageUrl": "./assets/sake-sample.svg",
+      "name": "而今 特別純米（範例品酒筆記）",
+      "flavor": "開瓶散發新鮮白桃與柑橘果香，入口微碳酸感帶來爽脆酸度，中段米旨飽滿圓潤，搭燒鳥或生魚片都非常合拍！",
+      "recommender": "蘇富聖",
+      "createdAt": "2026/12/09"
     }
   ],
   "announcements": [

@@ -3,7 +3,8 @@
  *
  * 1. 公告試算表 (1IyzY2G5clvdfVh81eU9TkyZ0C0rif3WtIbNHNXxTvrk)
  *    - 「最新公告」：時間 | 公告標題 | 公告內容
- *    - 「本月推薦」：圖片網址 | 酒款名稱 | 風味描述 | 推薦人 | 更新時間
+ *    - 「本月推薦」：圖片網址 | 酒款名稱 | 風味描述 | 推薦人 | 廠商優惠價 | 販售資訊 | 更新時間
+ *    - 「品酒筆記」：圖片網址 | 酒款名稱 | 風味描述 | 推薦人 | 會員編號 | 更新時間
  *    - 「問題回報」：時間 | 類型 | 相關店家/主旨 | 內容說明 | 姓名/暱稱 | 會員編號
  *    - 「系統設定」（自動建立）：儲存會員卡最新封面網址
  *
@@ -22,6 +23,7 @@ const CONFIG = {
   NEWS_SPREADSHEET_ID: "1IyzY2G5clvdfVh81eU9TkyZ0C0rif3WtIbNHNXxTvrk",
   NEWS_SHEET_NAME: "最新公告",
   RECOMMENDATIONS_SHEET_NAME: "本月推薦",
+  TASTING_NOTES_SHEET_NAME: "品酒筆記",
   FEEDBACK_SHEET_NAME: "問題回報",
   SETTINGS_SHEET_NAME: "系統設定",
 
@@ -41,6 +43,7 @@ const CONFIG = {
   // 上傳圖片時使用的 Google Drive 資料夾名稱
   COVER_DRIVE_FOLDER_NAME: "台灣清酒協會_會員卡封面",
   REC_DRIVE_FOLDER_NAME: "台灣清酒協會_本月推薦酒款",
+  NOTES_DRIVE_FOLDER_NAME: "台灣清酒協會_品酒筆記",
 
   // 協會個人入會申請表網址
   JOIN_FORM_URL:
@@ -127,6 +130,10 @@ function doPost(e) {
       return handleRedeemQr(body.token || "", body.shopName || "");
     }
 
+    if (action === "add_tasting_note") {
+      return handleAddTastingNote(body);
+    }
+
     if (action === "admin_verify") {
       if (!verifyAdmin(body)) {
         return jsonResponse({ success: false, message: "管理帳號或密碼錯誤" });
@@ -142,6 +149,8 @@ function doPost(e) {
     if (action === "admin_add_rec") return handleAddRec(body.rec || {});
     if (action === "admin_update_rec") return handleUpdateRec(body.rec || {});
     if (action === "admin_delete_rec") return handleDeleteRec(body.rec || {});
+    if (action === "admin_update_note") return handleUpdateNote(body.note || {});
+    if (action === "admin_delete_note") return handleDeleteNote(body.note || {});
     if (action === "admin_add_shop") return handleAddShop(body.shop || {});
     if (action === "admin_update_shop") return handleUpdateShop(body.shop || {});
     if (action === "admin_delete_shop") return handleDeleteShop(body.shop || {});
@@ -519,6 +528,7 @@ function handlePublicData() {
   const membersSs = SpreadsheetApp.openById(CONFIG.MEMBERS_SPREADSHEET_ID);
 
   const recommendations = readRecommendations(newsSs);
+  const tastingNotes = readTastingNotes(newsSs);
   const announcements = readNews(newsSs);
   const shops = readShops(membersSs);
   const cardCoverUrl = readSetting(newsSs, "cardCoverUrl");
@@ -529,6 +539,7 @@ function handlePublicData() {
     updatedAt,
     cardCoverUrl,
     recommendations,
+    tastingNotes,
     announcements,
     shops,
   });
@@ -545,6 +556,8 @@ function readRecommendations(newsSs) {
   const idxName = findCol(headers, ["酒款名稱", "酒款", "名稱"], 1);
   const idxFlavor = findCol(headers, ["風味描述", "風味", "描述"], 2);
   const idxRec = findCol(headers, ["推薦人", "推薦"], 3);
+  const idxPromo = findCol(headers, ["廠商優惠價", "優惠價", "價格"], -1);
+  const idxSales = findCol(headers, ["販售資訊", "購買資訊", "販售"], -1);
 
   const list = [];
   for (let i = 1; i < values.length; i++) {
@@ -558,6 +571,41 @@ function readRecommendations(newsSs) {
       name,
       flavor: String(row[idxFlavor] || "").trim(),
       recommender: String(row[idxRec] || "").trim(),
+      promoPrice: idxPromo >= 0 ? String(row[idxPromo] || "").trim() : "",
+      salesInfo: idxSales >= 0 ? String(row[idxSales] || "").trim() : "",
+    });
+  }
+  return list.reverse();
+}
+
+function readTastingNotes(newsSs) {
+  const sheet = newsSs.getSheetByName(CONFIG.TASTING_NOTES_SHEET_NAME);
+  if (!sheet) return [];
+  const values = sheet.getDataRange().getDisplayValues();
+  if (values.length < 2) return [];
+
+  const headers = values[0].map((h) => String(h).trim());
+  const idxImg = findCol(headers, ["圖片網址", "圖片", "照片"], 0);
+  const idxName = findCol(headers, ["酒款名稱", "酒款", "名稱"], 1);
+  const idxFlavor = findCol(headers, ["風味描述", "風味", "描述"], 2);
+  const idxRec = findCol(headers, ["推薦人", "推薦", "作者"], 3);
+  const idxNo = findCol(headers, ["會員編號", "編號"], 4);
+  const idxTime = findCol(headers, ["更新時間", "時間", "日期"], 5);
+
+  const list = [];
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const name = String(row[idxName] || "").trim();
+    if (!name) continue;
+    list.push({
+      id: "note-row-" + (i + 1),
+      rowIndex: i + 1,
+      imageUrl: String(row[idxImg] || "").trim(),
+      name,
+      flavor: String(row[idxFlavor] || "").trim(),
+      recommender: String(row[idxRec] || "").trim(),
+      memberNo: idxNo >= 0 ? String(row[idxNo] || "").trim() : "",
+      createdAt: idxTime >= 0 ? String(row[idxTime] || "").trim() : "",
     });
   }
   return list.reverse();
@@ -634,6 +682,8 @@ function handleFeedback(body) {
 
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(["時間", "類型", "相關店家/主旨", "內容說明", "姓名/暱稱", "會員編號"]);
+    sheet.getRange(1, 1, 1, 6).setFontWeight("bold");
+    sheet.setFrozenRows(1);
   }
 
   sheet.appendRow([
@@ -650,6 +700,7 @@ function handleFeedback(body) {
 
 /* =========================================================
    Admin: Monthly Recommendations CRUD (公告試算表 -> 本月推薦)
+   欄位：圖片網址 | 酒款名稱 | 風味描述 | 推薦人 | 廠商優惠價 | 販售資訊 | 更新時間
    ========================================================= */
 function getOrInitRecSheet() {
   const ss = SpreadsheetApp.openById(CONFIG.NEWS_SPREADSHEET_ID);
@@ -658,7 +709,9 @@ function getOrInitRecSheet() {
     sheet = ss.insertSheet(CONFIG.RECOMMENDATIONS_SHEET_NAME);
   }
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow(["圖片網址", "酒款名稱", "風味描述", "推薦人", "更新時間"]);
+    sheet.appendRow(["圖片網址", "酒款名稱", "風味描述", "推薦人", "廠商優惠價", "販售資訊", "更新時間"]);
+    sheet.getRange(1, 1, 1, 7).setFontWeight("bold");
+    sheet.setFrozenRows(1);
   }
   return sheet;
 }
@@ -675,6 +728,8 @@ function handleAddRec(rec) {
     String(rec.name || "").trim(),
     String(rec.flavor || "").trim(),
     String(rec.recommender || "").trim(),
+    String(rec.promoPrice || "").trim(),
+    String(rec.salesInfo || "").trim(),
     nowTaipei(),
   ]);
   return jsonResponse({ success: true, imageUrl: imgUrl });
@@ -691,11 +746,13 @@ function handleUpdateRec(rec) {
     CONFIG.REC_DRIVE_FOLDER_NAME,
     "tsa_sake_rec"
   );
-  sheet.getRange(rowIdx, 1, 1, 5).setValues([[
+  sheet.getRange(rowIdx, 1, 1, 7).setValues([[
     imgUrl,
     String(rec.name || "").trim(),
     String(rec.flavor || "").trim(),
     String(rec.recommender || "").trim(),
+    String(rec.promoPrice || "").trim(),
+    String(rec.salesInfo || "").trim(),
     nowTaipei(),
   ]]);
   return jsonResponse({ success: true, imageUrl: imgUrl });
@@ -706,6 +763,90 @@ function handleDeleteRec(rec) {
   const rowIdx = Number(rec.rowIndex);
   if (!rowIdx || rowIdx < 2 || rowIdx > sheet.getLastRow()) {
     return jsonResponse({ success: false, message: "找不到指定的推薦項目" });
+  }
+  sheet.deleteRow(rowIdx);
+  return jsonResponse({ success: true });
+}
+
+/* =========================================================
+   Member Tasting Notes (公告試算表 -> 品酒筆記)
+   欄位：圖片網址 | 酒款名稱 | 風味描述 | 推薦人 | 會員編號 | 更新時間
+   ========================================================= */
+function getOrInitNotesSheet() {
+  const ss = SpreadsheetApp.openById(CONFIG.NEWS_SPREADSHEET_ID);
+  let sheet = ss.getSheetByName(CONFIG.TASTING_NOTES_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG.TASTING_NOTES_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["圖片網址", "酒款名稱", "風味描述", "推薦人", "會員編號", "更新時間"]);
+    sheet.getRange(1, 1, 1, 6).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function handleAddTastingNote(body) {
+  const m = (body && body.member) || {};
+  const note = (body && body.note) || {};
+
+  // Verify active association member before allowing upload
+  const member = findActiveMember(m.name || "", m.phoneTail || "", m.memberNo || "");
+  if (!member) {
+    return jsonResponse({ success: false, message: "會員身分驗證失敗，請重新登入電子會員卡" });
+  }
+  if (member.suspended) {
+    return jsonResponse({ success: false, message: "此會員目前為停權狀態，無法發布品酒筆記" });
+  }
+
+  const name = String(note.name || "").trim();
+  const flavor = String(note.flavor || "").trim();
+  const recommender = String(note.recommender || member.name).trim();
+  if (!name || !flavor) {
+    return jsonResponse({ success: false, message: "請填寫酒款名稱與風味描述" });
+  }
+
+  const sheet = getOrInitNotesSheet();
+  const imgUrl = saveImageIfDataUrl(
+    note.imageUrl || "",
+    CONFIG.NOTES_DRIVE_FOLDER_NAME,
+    "tsa_note"
+  );
+
+  sheet.appendRow([
+    imgUrl,
+    name,
+    flavor,
+    recommender,
+    member.memberNo,
+    nowTaipei(),
+  ]);
+  return jsonResponse({ success: true, imageUrl: imgUrl });
+}
+
+function handleUpdateNote(note) {
+  const sheet = getOrInitNotesSheet();
+  const rowIdx = Number(note.rowIndex);
+  if (!rowIdx || rowIdx < 2 || rowIdx > sheet.getLastRow()) {
+    return jsonResponse({ success: false, message: "找不到指定的品酒筆記列" });
+  }
+  const existingRow = sheet.getRange(rowIdx, 1, 1, 6).getDisplayValues()[0];
+  sheet.getRange(rowIdx, 1, 1, 6).setValues([[
+    existingRow[0],
+    String(note.name || existingRow[1]).trim(),
+    String(note.flavor || existingRow[2]).trim(),
+    String(note.recommender || existingRow[3]).trim(),
+    existingRow[4],
+    nowTaipei(),
+  ]]);
+  return jsonResponse({ success: true });
+}
+
+function handleDeleteNote(note) {
+  const sheet = getOrInitNotesSheet();
+  const rowIdx = Number(note.rowIndex);
+  if (!rowIdx || rowIdx < 2 || rowIdx > sheet.getLastRow()) {
+    return jsonResponse({ success: false, message: "找不到指定的品酒筆記列" });
   }
   sheet.deleteRow(rowIdx);
   return jsonResponse({ success: true });
@@ -864,4 +1005,37 @@ function findCol(headers, keywords, fallbackIdx) {
     }
   }
   return fallbackIdx;
+}
+
+/**
+ * 一次性初始化工具：在 Apps Script 上方函式下拉選單選「setupSheetHeaders」按「執行」，
+ * 就會自動在「本月推薦」「品酒筆記」「問題回報」寫好第一列欄位名稱、加粗底色並凍結第一列！
+ */
+function setupSheetHeaders() {
+  const ss = SpreadsheetApp.openById(CONFIG.NEWS_SPREADSHEET_ID);
+  const targets = [
+    {
+      name: CONFIG.RECOMMENDATIONS_SHEET_NAME,
+      headers: ["圖片網址", "酒款名稱", "風味描述", "推薦人", "廠商優惠價", "販售資訊", "更新時間"],
+    },
+    {
+      name: CONFIG.TASTING_NOTES_SHEET_NAME,
+      headers: ["圖片網址", "酒款名稱", "風味描述", "推薦人", "會員編號", "更新時間"],
+    },
+    {
+      name: CONFIG.FEEDBACK_SHEET_NAME,
+      headers: ["時間", "類型", "相關店家/主旨", "內容說明", "姓名/暱稱", "會員編號"],
+    },
+  ];
+
+  targets.forEach(function (t) {
+    let sheet = ss.getSheetByName(t.name);
+    if (!sheet) sheet = ss.insertSheet(t.name);
+    const range = sheet.getRange(1, 1, 1, t.headers.length);
+    range.setValues([t.headers]);
+    range.setFontWeight("bold");
+    range.setBackground("#1f2430");
+    range.setFontColor("#dfcfb8");
+    sheet.setFrozenRows(1);
+  });
 }

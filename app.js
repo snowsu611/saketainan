@@ -28,7 +28,9 @@
     cardCoverSrc: DEFAULT_COVER_SRC,
     pendingCoverPreview: null,
     pendingRecImage: null,
+    pendingMemberNoteImage: null,
     recommendations: [],
+    tastingNotes: [],
     announcements: [],
     shops: [],
     demoMembers: [],
@@ -354,6 +356,19 @@
       name: item.name || "精選清酒",
       flavor: item.flavor || "",
       recommender: item.recommender || "台灣清酒協會",
+      promoPrice: item.promoPrice || "",
+      salesInfo: item.salesInfo || "",
+    }));
+
+    const tastingNotes = (raw.tastingNotes || []).map((item, idx) => ({
+      id: item.id || `note-${idx + 1}`,
+      rowIndex: item.rowIndex || null,
+      imageUrl: item.imageUrl || DEFAULT_REC_IMG,
+      name: item.name || "未命名酒款",
+      flavor: item.flavor || "",
+      recommender: item.recommender || "協會會員",
+      memberNo: item.memberNo || "",
+      createdAt: item.createdAt || "",
     }));
 
     const announcements = (raw.announcements || []).map((item, idx) => ({
@@ -384,6 +399,7 @@
     return {
       cardCoverUrl: raw.cardCoverUrl || "",
       recommendations,
+      tastingNotes,
       announcements,
       shops,
       demoMembers: raw.demoMembers || [],
@@ -397,6 +413,9 @@
       if (overrides) {
         if (Array.isArray(overrides.recommendations)) {
           state.recommendations = overrides.recommendations;
+        }
+        if (Array.isArray(overrides.tastingNotes)) {
+          state.tastingNotes = overrides.tastingNotes;
         }
         if (Array.isArray(overrides.announcements)) {
           state.announcements = overrides.announcements;
@@ -417,6 +436,7 @@
         STORAGE_KEYS.LOCAL_OVERRIDES,
         JSON.stringify({
           recommendations: state.recommendations,
+          tastingNotes: state.tastingNotes,
           announcements: state.announcements,
           shops: state.shops,
         })
@@ -439,6 +459,7 @@
           if (json && (Array.isArray(json.announcements) || Array.isArray(json.shops))) {
             const norm = normalizePublicPayload(json);
             state.recommendations = norm.recommendations;
+            state.tastingNotes = norm.tastingNotes;
             state.announcements = norm.announcements;
             state.shops = norm.shops;
             applyCardCover(norm.cardCoverUrl || DEFAULT_COVER_SRC);
@@ -462,6 +483,7 @@
         const cached = JSON.parse(localStorage.getItem(STORAGE_KEYS.CACHE_PUBLIC) || "null");
         if (cached && Array.isArray(cached.announcements)) {
           state.recommendations = cached.recommendations || [];
+          state.tastingNotes = cached.tastingNotes || [];
           state.announcements = cached.announcements;
           state.shops = cached.shops || [];
           applyCardCover(cached.cardCoverUrl || DEFAULT_COVER_SRC);
@@ -479,6 +501,7 @@
     const raw = await res.json();
     const norm = normalizePublicPayload(raw);
     state.recommendations = norm.recommendations;
+    state.tastingNotes = norm.tastingNotes;
     state.announcements = norm.announcements;
     state.shops = norm.shops;
     state.demoMembers = norm.demoMembers;
@@ -686,6 +709,7 @@
   // --- Rendering ---
   function updateTabCounts() {
     $("recTabCount").textContent = String(state.recommendations.length);
+    $("notesTabCount").textContent = String(state.tastingNotes.length);
     $("newsTabCount").textContent = String(state.announcements.length);
     $("shopsTabCount").textContent = String(state.shops.length);
   }
@@ -729,8 +753,32 @@
     }
 
     grid.innerHTML = state.recommendations
-      .map(
-        (rec) => `
+      .map((rec) => {
+        const hasPromo = Boolean(rec.promoPrice && rec.promoPrice.trim());
+        const hasSales = Boolean(rec.salesInfo && rec.salesInfo.trim());
+        const extraHtml =
+          hasPromo || hasSales
+            ? `<div class="rec-extra-wrap">
+                ${
+                  hasPromo
+                    ? `<div class="rec-promo-box">
+                        <span class="rec-promo-label">🏷️ 廠商優惠價</span>
+                        <span class="rec-promo-val">${escapeHtml(rec.promoPrice)}</span>
+                      </div>`
+                    : ""
+                }
+                ${
+                  hasSales
+                    ? `<div class="rec-sales-box">
+                        <span class="rec-field-label" style="display:block;margin-bottom:3px;">📍 販售資訊</span>
+                        ${linkifyText(rec.salesInfo)}
+                      </div>`
+                    : ""
+                }
+              </div>`
+            : "";
+
+        return `
         <article class="rec-card" data-rec-id="${escapeHtml(rec.id)}">
           <div class="rec-media">
             <img src="${escapeHtml(rec.imageUrl || DEFAULT_REC_IMG)}" alt="${escapeHtml(rec.name)}" loading="lazy" />
@@ -744,12 +792,37 @@
               <span class="rec-field-label">風味描述</span>
               <p class="rec-flavor">${escapeHtml(rec.flavor || "—")}</p>
             </div>
+            ${extraHtml}
             <div class="rec-recommender-bar">
               <span>推薦人</span>
               <span class="rec-recommender-val">${escapeHtml(rec.recommender || "台灣清酒協會")}</span>
             </div>
           </div>
-        </article>`
+        </article>`;
+      })
+      .join("");
+  }
+
+  function renderTastingNotesFull() {
+    const listEl = $("notesListFull");
+    if (!listEl) return;
+
+    if (!state.tastingNotes.length) {
+      listEl.innerHTML =
+        '<div class="empty-state">目前尚無會員品酒筆記，點擊上方「＋ 新增品酒筆記」成為第一位分享者吧！</div>';
+      return;
+    }
+
+    listEl.innerHTML = state.tastingNotes
+      .map(
+        (note) => `
+        <button class="note-list-row" type="button" data-open-note-detail="${escapeHtml(note.id)}">
+          <span class="note-row-title">${escapeHtml(note.name)}</span>
+          <span class="note-row-right">
+            <span class="note-row-author">推薦人：${escapeHtml(note.recommender || "協會會員")}</span>
+            <span class="note-row-arrow">→</span>
+          </span>
+        </button>`
       )
       .join("");
   }
@@ -946,11 +1019,36 @@
               <img class="admin-item-thumb" src="${escapeHtml(r.imageUrl || DEFAULT_REC_IMG)}" alt="" />
               <div class="admin-item-info">
                 <div class="admin-item-title">${escapeHtml(r.name)}</div>
-                <div class="admin-item-sub">推薦人：${escapeHtml(r.recommender || "—")} ｜ ${escapeHtml(r.flavor || "")}</div>
+                <div class="admin-item-sub">推薦人：${escapeHtml(r.recommender || "—")}${r.promoPrice ? ` ｜🏷️ ${escapeHtml(r.promoPrice)}` : ""} ｜ ${escapeHtml(r.flavor || "")}</div>
               </div>
               <div class="admin-item-actions">
                 <button class="btn btn-ghost btn-sm" type="button" data-admin-edit-rec="${escapeHtml(r.id)}">編輯</button>
                 <button class="btn btn-danger btn-sm" type="button" data-admin-del-rec="${escapeHtml(r.id)}">移除</button>
+              </div>
+            </div>`
+          )
+          .join("");
+      }
+    }
+
+    // Admin Tasting Notes list
+    const adminNotesList = $("adminNotesList");
+    if (adminNotesList) {
+      if (!state.tastingNotes.length) {
+        adminNotesList.innerHTML = '<div class="empty-state">目前尚無會員品酒筆記</div>';
+      } else {
+        adminNotesList.innerHTML = state.tastingNotes
+          .map(
+            (n) => `
+            <div class="admin-item-row">
+              <img class="admin-item-thumb" src="${escapeHtml(n.imageUrl || DEFAULT_REC_IMG)}" alt="" />
+              <div class="admin-item-info">
+                <div class="admin-item-title">${escapeHtml(n.name)}</div>
+                <div class="admin-item-sub">推薦人：${escapeHtml(n.recommender || "—")}${n.createdAt ? ` ｜ ${escapeHtml(n.createdAt)}` : ""} ｜ ${escapeHtml(n.flavor || "")}</div>
+              </div>
+              <div class="admin-item-actions">
+                <button class="btn btn-ghost btn-sm" type="button" data-admin-edit-note="${escapeHtml(n.id)}">編輯</button>
+                <button class="btn btn-danger btn-sm" type="button" data-admin-del-note="${escapeHtml(n.id)}">移除</button>
               </div>
             </div>`
           )
@@ -1028,6 +1126,8 @@
     $("adminRecName").value = "";
     $("adminRecRecommender").value = "";
     $("adminRecFlavor").value = "";
+    $("adminRecPromoPrice").value = "";
+    $("adminRecSalesInfo").value = "";
     $("adminRecImageUrl").value = "";
     $("adminRecFile").value = "";
     state.pendingRecImage = null;
@@ -1035,6 +1135,26 @@
     $("adminRecFormTitle").textContent = "新增本月推薦酒款";
     $("btnSubmitAdminRec").textContent = "＋ 新增本月推薦";
     $("btnCancelRecEdit").classList.add("hidden");
+  }
+
+  function resetAdminNoteForm() {
+    $("adminNoteEditId").value = "";
+    $("adminNoteName").value = "";
+    $("adminNoteRecommender").value = "";
+    $("adminNoteFlavor").value = "";
+    $("adminNoteForm").classList.add("hidden");
+  }
+
+  function resetMemberNoteForm() {
+    $("memberNoteName").value = "";
+    $("memberNoteFlavor").value = "";
+    $("memberNoteImageUrl").value = "";
+    $("memberNoteFile").value = "";
+    state.pendingMemberNoteImage = null;
+    $("memberNotePreviewImg").src = DEFAULT_REC_IMG;
+    if (state.member && state.member.name) {
+      $("memberNoteRecommender").value = state.member.name;
+    }
   }
 
   function resetAdminShopForm() {
@@ -1063,6 +1183,7 @@
     updateTabCounts();
     renderMemberCard();
     renderRecommendationsFull();
+    renderTastingNotesFull();
     renderNewsFull();
     renderShopsFull();
     renderAdminPortal();
@@ -1084,7 +1205,7 @@
 
   // --- Modals ---
   function closeAllModals() {
-    ["qrModal", "joinModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
+    ["qrModal", "joinModal", "noteDetailModal", "addNoteModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
       const el = $(id);
       if (el) el.classList.add("hidden");
     });
@@ -1119,6 +1240,28 @@
     $("btnOpenJoinLink").href = joinUrl;
     openModal("joinModal");
     renderQrInto($("joinQrMount"), joinUrl, 236);
+  }
+
+  function openNoteDetailModal(noteId) {
+    const note = state.tastingNotes.find((n) => n.id === noteId);
+    if (!note) return;
+    $("noteDetailTitle").textContent = note.name;
+    $("noteDetailMeta").textContent = `推薦人：${note.recommender || "協會會員"}${note.createdAt ? ` · ${note.createdAt}` : ""}`;
+    $("noteDetailImg").src = note.imageUrl || DEFAULT_REC_IMG;
+    $("noteDetailName").textContent = note.name;
+    $("noteDetailFlavor").innerHTML = linkifyText(note.flavor || "—");
+    $("noteDetailRecommender").textContent = note.recommender || "協會會員";
+    openModal("noteDetailModal");
+  }
+
+  function openAddNoteModal() {
+    const loggedIn = Boolean(state.member);
+    $("addNoteLoginPrompt").classList.toggle("hidden", loggedIn);
+    $("addNoteForm").classList.toggle("hidden", !loggedIn);
+    if (loggedIn) {
+      resetMemberNoteForm();
+    }
+    openModal("addNoteModal");
   }
 
   function setFeedbackType(type) {
@@ -1403,6 +1546,7 @@
       saveAdminSession(null);
       state.pendingCoverPreview = null;
       resetAdminRecForm();
+      resetAdminNoteForm();
       resetAdminShopForm();
       resetAdminNewsForm();
       renderAdminPortal();
@@ -1532,6 +1676,8 @@
       const name = $("adminRecName").value.trim();
       const recommender = $("adminRecRecommender").value.trim();
       const flavor = $("adminRecFlavor").value.trim();
+      const promoPrice = $("adminRecPromoPrice").value.trim();
+      const salesInfo = $("adminRecSalesInfo").value.trim();
       const urlInput = $("adminRecImageUrl").value.trim();
 
       if (!name || !recommender || !flavor) {
@@ -1558,6 +1704,8 @@
           name,
           flavor,
           recommender,
+          promoPrice,
+          salesInfo,
         };
 
         if (hasLiveGasApi()) {
@@ -1588,6 +1736,147 @@
       } finally {
         btn.disabled = false;
         btn.textContent = $("adminRecEditId").value ? "儲存推薦修改" : "＋ 新增本月推薦";
+      }
+    });
+
+    // --- Member Tasting Notes Events ---
+    $("btnOpenAddNoteModal").addEventListener("click", openAddNoteModal);
+    $("btnNoteGoLogin").addEventListener("click", () => {
+      closeAllModals();
+      switchTab("card");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    $("memberNoteFile").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const dataUrl = await optimizeImageFile(file, 800, 600);
+        state.pendingMemberNoteImage = dataUrl;
+        $("memberNoteImageUrl").value = "";
+        $("memberNotePreviewImg").src = dataUrl;
+        showToast("已載入酒款照片預覽");
+      } catch (err) {
+        showToast(err.message || "圖片處理失敗");
+      }
+    });
+
+    $("memberNoteImageUrl").addEventListener("input", (e) => {
+      const val = e.target.value.trim();
+      if (val.startsWith("https://") || val.startsWith("http://")) {
+        state.pendingMemberNoteImage = val;
+        $("memberNotePreviewImg").src = val;
+      }
+    });
+
+    $("addNoteForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!state.member) {
+        openAddNoteModal();
+        return;
+      }
+
+      const name = $("memberNoteName").value.trim();
+      const recommender = $("memberNoteRecommender").value.trim();
+      const flavor = $("memberNoteFlavor").value.trim();
+      const urlInput = $("memberNoteImageUrl").value.trim();
+
+      if (!name || !recommender || !flavor) {
+        showToast("請填寫酒款名稱、推薦人與風味描述");
+        return;
+      }
+
+      const imageUrl = state.pendingMemberNoteImage || urlInput || DEFAULT_REC_IMG;
+      const btn = $("btnSubmitMemberNote");
+      btn.disabled = true;
+      btn.textContent = "上傳中...";
+
+      try {
+        const noteObj = {
+          id: `note-${Date.now()}`,
+          rowIndex: null,
+          imageUrl,
+          name,
+          flavor,
+          recommender,
+          memberNo: state.member.memberNo || "",
+          createdAt: new Date().toLocaleDateString("zh-TW"),
+        };
+
+        if (hasLiveGasApi()) {
+          await postToGas({
+            action: "add_tasting_note",
+            member: {
+              name: state.member.name,
+              phoneTail: state.member.phoneTail || "",
+              memberNo: state.member.memberNo || "",
+            },
+            note: noteObj,
+          });
+          await loadPublicData(true);
+        } else {
+          state.tastingNotes = [noteObj, ...state.tastingNotes];
+          saveLocalAdminOverrides();
+          renderAllViews();
+        }
+
+        resetMemberNoteForm();
+        closeAllModals();
+        vibrate([12, 24, 16]);
+        showToast("✓ 已發布你的品酒筆記！");
+      } catch (err) {
+        showToast(err.message || "發布失敗，請稍後再試");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "發布品酒筆記";
+      }
+    });
+
+    // Admin Subtab 2B: Manage Tasting Notes (Edit)
+    $("btnCancelNoteEdit").addEventListener("click", resetAdminNoteForm);
+
+    $("adminNoteForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!state.adminAuth) return;
+
+      const editId = $("adminNoteEditId").value.trim();
+      const existing = state.tastingNotes.find((n) => n.id === editId);
+      if (!existing) return;
+
+      const name = $("adminNoteName").value.trim();
+      const recommender = $("adminNoteRecommender").value.trim();
+      const flavor = $("adminNoteFlavor").value.trim();
+      if (!name || !recommender || !flavor) {
+        showToast("請填寫完整欄位");
+        return;
+      }
+
+      const btn = $("btnSubmitAdminNote");
+      btn.disabled = true;
+      btn.textContent = "儲存中...";
+
+      try {
+        const updated = { ...existing, name, recommender, flavor };
+        if (hasLiveGasApi()) {
+          await postToGas({
+            action: "admin_update_note",
+            username: state.adminAuth.username,
+            password: state.adminAuth.password,
+            note: updated,
+          });
+          await loadPublicData(true);
+        } else {
+          state.tastingNotes = state.tastingNotes.map((n) => (n.id === editId ? updated : n));
+          saveLocalAdminOverrides();
+          renderAllViews();
+        }
+        resetAdminNoteForm();
+        showToast("✓ 已更新品酒筆記！");
+      } catch (err) {
+        showToast(err.message || "更新失敗");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "儲存筆記修改";
       }
     });
 
@@ -1721,6 +2010,56 @@
 
     // Delegated clicks
     document.addEventListener("click", async (e) => {
+      // Open Tasting Note Detail Modal
+      const openNoteBtn = e.target.closest("[data-open-note-detail]");
+      if (openNoteBtn) {
+        openNoteDetailModal(openNoteBtn.dataset.openNoteDetail);
+        return;
+      }
+
+      // Admin Edit Note
+      const editNoteBtn = e.target.closest("[data-admin-edit-note]");
+      if (editNoteBtn) {
+        const note = state.tastingNotes.find((n) => n.id === editNoteBtn.dataset.adminEditNote);
+        if (note) {
+          $("adminNoteEditId").value = note.id;
+          $("adminNoteName").value = note.name;
+          $("adminNoteRecommender").value = note.recommender || "";
+          $("adminNoteFlavor").value = note.flavor || "";
+          $("adminNoteFormTitle").textContent = `編輯品酒筆記：${note.name}`;
+          $("adminNoteForm").classList.remove("hidden");
+          $("adminNoteForm").scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        return;
+      }
+
+      // Admin Delete Note
+      const delNoteBtn = e.target.closest("[data-admin-del-note]");
+      if (delNoteBtn && state.adminAuth) {
+        const id = delNoteBtn.dataset.adminDelNote;
+        const note = state.tastingNotes.find((n) => n.id === id);
+        if (!note) return;
+        try {
+          if (hasLiveGasApi()) {
+            await postToGas({
+              action: "admin_delete_note",
+              username: state.adminAuth.username,
+              password: state.adminAuth.password,
+              note,
+            });
+            await loadPublicData(true);
+          } else {
+            state.tastingNotes = state.tastingNotes.filter((n) => n.id !== id);
+            saveLocalAdminOverrides();
+            renderAllViews();
+          }
+          showToast(`已移除品酒筆記「${note.name}」`);
+        } catch (err) {
+          showToast(err.message || "移除失敗");
+        }
+        return;
+      }
+
       // Admin Edit Rec
       const editRecBtn = e.target.closest("[data-admin-edit-rec]");
       if (editRecBtn) {
@@ -1730,6 +2069,8 @@
           $("adminRecName").value = rec.name;
           $("adminRecRecommender").value = rec.recommender || "";
           $("adminRecFlavor").value = rec.flavor || "";
+          $("adminRecPromoPrice").value = rec.promoPrice || "";
+          $("adminRecSalesInfo").value = rec.salesInfo || "";
           $("adminRecImageUrl").value =
             rec.imageUrl && rec.imageUrl.startsWith("http") ? rec.imageUrl : "";
           state.pendingRecImage = rec.imageUrl || DEFAULT_REC_IMG;
@@ -1922,6 +2263,9 @@
 
     $("closeQrModal").addEventListener("click", closeAllModals);
     $("closeJoinModal").addEventListener("click", closeAllModals);
+    $("closeNoteDetailModal").addEventListener("click", closeAllModals);
+    $("closeAddNoteModal").addEventListener("click", closeAllModals);
+    $("btnCancelAddNote").addEventListener("click", closeAllModals);
     $("closeSakeTreatModal").addEventListener("click", closeAllModals);
     $("closeFeedbackModal").addEventListener("click", closeAllModals);
     $("btnCancelFeedback").addEventListener("click", closeAllModals);
@@ -2007,7 +2351,7 @@
       }
     });
 
-    ["qrModal", "joinModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
+    ["qrModal", "joinModal", "noteDetailModal", "addNoteModal", "sakeTreatModal", "feedbackModal"].forEach((id) => {
       const el = $(id);
       if (el) {
         el.addEventListener("click", (e) => {
